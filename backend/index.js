@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const { spawn } = require("child_process");
 require("dotenv").config();
 
 const app = express();
@@ -69,7 +70,7 @@ async function fetchNBAPlayers() {
 // Store players in memory
 let nbaPlayers = [];
 
-// Load players on startup (non-blocking)
+// Load players on startup
 async function startup() {
   console.log("Starting up...");
 
@@ -270,14 +271,84 @@ app.get("/api/players/position/:position", (req, res) => {
   });
 });
 
-// Optimize endpoint (placeholder for now)
+// Optimize endpoint with ML (FIXED)
 app.post("/api/optimize", (req, res) => {
   const { budget } = req.body;
-  res.json({
-    message: `Ready to optimize with budget: $${budget.toLocaleString()}`,
-    lineup: [],
-    totalSalary: 0,
-    projectedPoints: 0,
+
+  console.log(`⏳ Optimizing with budget: $${budget.toLocaleString()}`);
+
+  let responseSent = false; // Track if response was sent
+
+  // Call Python ML service
+  const python = spawn("python3", [
+    "ml_service.py",
+    JSON.stringify({
+      players: nbaPlayers,
+      budget: budget,
+    }),
+  ]);
+
+  let output = "";
+  let error = "";
+
+  python.stdout.on("data", (data) => {
+    output += data.toString();
+  });
+
+  python.stderr.on("data", (data) => {
+    error += data.toString();
+  });
+
+  python.on("close", (code) => {
+    if (responseSent) return; // Don't send response twice
+    responseSent = true;
+
+    if (code !== 0) {
+      console.error("❌ Python error:", error);
+      res.json({
+        lineup: [],
+        totalSalary: 0,
+        projectedPoints: 0,
+        message: "❌ Optimization failed",
+        status: "error",
+        error: error,
+      });
+    } else {
+      try {
+        const result = JSON.parse(output);
+        console.log("✅ Optimization successful");
+        res.json(result);
+      } catch (e) {
+        console.error("Parse error:", e);
+        res.json({
+          lineup: [],
+          totalSalary: 0,
+          projectedPoints: 0,
+          message: "❌ Failed to parse results",
+          status: "error",
+        });
+      }
+    }
+  });
+
+  // Timeout after 30 seconds
+  const timeoutId = setTimeout(() => {
+    if (responseSent) return; // Don't send response twice
+    responseSent = true;
+
+    python.kill();
+    res.json({
+      lineup: [],
+      totalSalary: 0,
+      projectedPoints: 0,
+      message: "❌ Optimization timeout",
+      status: "timeout",
+    });
+  }, 30000);
+
+  // Clear timeout if process finishes before timeout
+  python.on("close", () => {
+    clearTimeout(timeoutId);
   });
 });
 

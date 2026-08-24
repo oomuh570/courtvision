@@ -7,32 +7,42 @@ function App() {
   const [lineup, setLineup] = useState(null);
   const [error, setError] = useState("");
   const [players, setPlayers] = useState([]);
+  const [playersLoading, setPlayersLoading] = useState(false);
 
   const fetchPlayers = async () => {
+    setPlayersLoading(true);
+    setError("");
     try {
       const response = await fetch("http://localhost:5000/api/players");
       const data = await response.json();
       setPlayers(data.players || []);
     } catch (error) {
       console.error("Error fetching players:", error);
+      setError("Error fetching players. Make sure backend is running!");
     }
+    setPlayersLoading(false);
   };
 
   const handleOptimize = async () => {
+    if (players.length === 0) {
+      setError("Please load players first!");
+      return;
+    }
+
     setLoading(true);
     setError("");
+    setLineup(null);
+
     try {
       const response = await fetch("http://localhost:5000/api/optimize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ budget }),
+        body: JSON.stringify({ budget, players }),
       });
       const data = await response.json();
       setLineup(data);
     } catch (error) {
-      setError(
-        "Error connecting to backend. Make sure backend is running on port 5000.",
-      );
+      setError("Error connecting to backend.");
       console.error("Error:", error);
     }
     setLoading(false);
@@ -40,7 +50,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-600 to-blue-800 p-8">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="text-center mb-12">
           <h1 className="text-5xl font-bold text-white mb-2">🏀 CourtVision</h1>
@@ -49,19 +59,21 @@ function App() {
           </p>
         </div>
 
-        {/* Player Count */}
+        {/* Player Count Alert */}
         {players.length > 0 && (
-          <div className="bg-blue-100 text-blue-800 p-4 rounded-lg mb-6 text-center">
-            <p className="font-semibold">{players.length} NBA Players Loaded</p>
+          <div className="bg-blue-100 text-blue-800 p-4 rounded-lg mb-6 text-center font-semibold">
+            ✅ {players.length} NBA Players Loaded
           </div>
         )}
 
-        {/* Form Card */}
+        {/* Main Form Card */}
         <div className="bg-white p-8 rounded-lg shadow-lg mb-8">
-          <div className="mb-6">
-            <label className="block text-lg font-semibold text-gray-800 mb-2">
+          <div className="mb-8">
+            <label className="block text-lg font-semibold text-gray-800 mb-3">
               Salary Cap Budget:{" "}
-              <span className="text-blue-600">${budget.toLocaleString()}</span>
+              <span className="text-blue-600 text-2xl">
+                ${budget.toLocaleString()}
+              </span>
             </label>
             <input
               type="range"
@@ -70,47 +82,136 @@ function App() {
               step="1000"
               value={budget}
               onChange={(e) => setBudget(Number(e.target.value))}
-              className="w-full h-2 bg-gray-200 rounded cursor-pointer"
+              className="w-full h-3 bg-gray-200 rounded-lg cursor-pointer accent-blue-600"
             />
             <div className="flex justify-between text-sm text-gray-500 mt-2">
-              <span>$30k</span>
-              <span>$70k</span>
+              <span className="font-semibold">$30k</span>
+              <span className="font-semibold">$70k</span>
             </div>
           </div>
 
-          <button
-            onClick={fetchPlayers}
-            className="w-full bg-green-600 text-white py-2 px-4 rounded-lg font-semibold hover:bg-green-700 mb-4 transition"
-          >
-            📊 Load Players
-          </button>
+          <div className="space-y-3">
+            <button
+              onClick={fetchPlayers}
+              disabled={playersLoading}
+              className="w-full bg-green-600 text-white py-3 px-4 rounded-lg font-semibold text-lg hover:bg-green-700 disabled:bg-gray-400 transition"
+            >
+              {playersLoading ? "⏳ Loading Players..." : "📊 Load NBA Players"}
+            </button>
 
-          <button
-            onClick={handleOptimize}
-            disabled={loading}
-            className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-400 transition"
-          >
-            {loading ? "⏳ Optimizing Lineup..." : "🎯 Get Optimal Lineup"}
-          </button>
+            <button
+              onClick={handleOptimize}
+              disabled={loading || players.length === 0}
+              className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-400 transition"
+            >
+              {loading ? "⏳ Optimizing Lineup..." : "🎯 Get Optimal Lineup"}
+            </button>
+          </div>
         </div>
 
         {/* Error Message */}
         {error && (
-          <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-8">
-            <p className="font-bold">Error</p>
-            <p>{error}</p>
+          <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-8 rounded">
+            <p className="font-bold text-lg">⚠️ Error</p>
+            <p className="mt-1">{error}</p>
           </div>
         )}
 
-        {/* Results */}
+        {/* Results Card */}
         {lineup && (
           <div className="bg-white p-8 rounded-lg shadow-lg">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4">
-              Recommended Lineup
+            <h2 className="text-3xl font-bold text-gray-800 mb-4">
+              📋 Recommended Lineup
             </h2>
-            <p className="text-gray-600 text-center italic">
-              {lineup.message || "Optimizer initializing..."}
-            </p>
+
+            {lineup.status === "error" ? (
+              <div className="bg-red-100 p-4 rounded text-red-700">
+                <p className="font-bold">{lineup.message}</p>
+              </div>
+            ) : lineup.lineup && lineup.lineup.length > 0 ? (
+              <div>
+                {/* Lineup Table */}
+                <div className="overflow-x-auto mb-6">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-100">
+                      <tr>
+                        <th className="px-4 py-3 text-left font-semibold">
+                          Player
+                        </th>
+                        <th className="px-4 py-3 text-left font-semibold">
+                          Pos
+                        </th>
+                        <th className="px-4 py-3 text-left font-semibold">
+                          Team
+                        </th>
+                        <th className="px-4 py-3 text-right font-semibold">
+                          Salary
+                        </th>
+                        <th className="px-4 py-3 text-right font-semibold">
+                          Proj. Pts
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lineup.lineup.map((player, idx) => (
+                        <tr key={idx} className="border-b hover:bg-gray-50">
+                          <td className="px-4 py-3 font-medium">
+                            {player.name}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">
+                              {player.position}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">{player.team}</td>
+                          <td className="px-4 py-3 text-right">
+                            ${player.salary.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold">
+                            {player.predicted_pts
+                              ? player.predicted_pts.toFixed(1)
+                              : player.projectedPoints.toFixed(1)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Summary Stats */}
+                <div className="bg-blue-50 p-6 rounded-lg">
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <p className="text-gray-600 text-sm">Total Salary</p>
+                      <p className="text-2xl font-bold text-blue-600">
+                        ${lineup.totalSalary.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-gray-600 text-sm">Remaining Budget</p>
+                      <p className="text-2xl font-bold text-green-600">
+                        ${lineup.remainingBudget.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-gray-600 text-sm">Projected Points</p>
+                      <p className="text-2xl font-bold text-purple-600">
+                        {lineup.projectedPoints}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Accuracy Note */}
+                <p className="text-gray-600 text-sm mt-4 text-center italic">
+                  {lineup.message}
+                </p>
+              </div>
+            ) : (
+              <p className="text-gray-600 text-center italic">
+                {lineup.message || "Initializing optimizer..."}
+              </p>
+            )}
           </div>
         )}
       </div>
