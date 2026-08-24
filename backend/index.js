@@ -7,62 +7,59 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Fetch NBA players from NBA.com Stats API (OPTIMIZED)
+// Fetch NBA players using nba_api Python library
 async function fetchNBAPlayers() {
   try {
-    console.log("🏀 Fetching NBA players from NBA.com...");
+    console.log("🏀 Fetching NBA players from nba_api...");
     const startTime = Date.now();
 
-    // Set a timeout for the fetch
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+    // Call Python script
+    const python = spawn("python3", ["fetch_nba_data.py"]);
 
-    const response = await fetch(
-      "https://stats.nba.com/stats/commonallplayers?LeagueID=00&Season=2024&IsOnlyCurrentSeason=1",
-      {
-        signal: controller.signal,
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        },
-      },
-    );
+    let output = "";
+    let error = "";
 
-    clearTimeout(timeout);
-    const data = await response.json();
-    const players = [];
+    python.stdout.on("data", (data) => {
+      output += data.toString();
+    });
 
-    if (data.resultSets && data.resultSets.length > 0) {
-      const playerData = data.resultSets[0];
-      const headers = playerData.headers;
-      const rows = playerData.rowSet;
+    python.stderr.on("data", (data) => {
+      error += data.toString();
+      console.error("Python stderr:", data.toString());
+    });
 
-      // Only process first 500 players (active roster players)
-      rows.slice(0, 500).forEach((row) => {
-        const playerObj = {};
-        headers.forEach((header, idx) => {
-          playerObj[header] = row[idx];
-        });
+    return new Promise((resolve) => {
+      python.on("close", (code) => {
+        const loadTime = Date.now() - startTime;
 
-        // Only include active players
-        if (playerObj.ROSTERSTATUS === 1) {
-          players.push({
-            id: playerObj.PERSON_ID,
-            name: `${playerObj.PLAYER_FIRST_NAME} ${playerObj.PLAYER_LAST_NAME}`,
-            position: playerObj.POSITION || "UTIL",
-            team: playerObj.TEAM_ABBREVIATION || "TBD",
-            salary: Math.floor(Math.random() * 10000) + 3000,
-            projectedPoints: Math.floor(Math.random() * 50) + 20,
-          });
+        if (code !== 0) {
+          console.error("❌ Python error:", error);
+          resolve([]);
+        } else {
+          try {
+            // Parse the JSON output
+            const lines = output.split("\n");
+            const jsonLine = lines.find((line) => line.startsWith("["));
+
+            if (jsonLine) {
+              const players = JSON.parse(jsonLine);
+              console.log(
+                `✅ Fetched ${players.length} players in ${loadTime}ms`,
+              );
+              resolve(players);
+            } else {
+              console.error("❌ Could not parse player data");
+              resolve([]);
+            }
+          } catch (e) {
+            console.error("❌ Parse error:", e.message);
+            resolve([]);
+          }
         }
       });
-    }
-
-    const loadTime = Date.now() - startTime;
-    console.log(`✅ Fetched ${players.length} players in ${loadTime}ms`);
-    return players;
+    });
   } catch (error) {
-    console.error("❌ Error fetching from NBA.com:", error.message);
+    console.error("❌ Error fetching players:", error.message);
     return [];
   }
 }
@@ -78,7 +75,7 @@ async function startup() {
 
   // Fallback to sample data if API fails
   if (nbaPlayers.length === 0) {
-    console.log("⚠️ NBA.com API failed. Using sample data...");
+    console.log("⚠️ nba_api failed. Using sample data...");
     nbaPlayers = [
       {
         id: 1,
