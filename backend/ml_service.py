@@ -7,6 +7,7 @@ Output (stdout, JSON only): lineup, totals, and a message.
 Training data: backend/data/game_logs.csv (real NBA game logs from download_game_logs.py).
 If that file is missing, the placeholder projectedPoints from the player list are used.
 Scoring: NBA's own NBA_FANTASY_PTS column, which uses NBA's official fantasy formula.
+Injuries: players listed as Out or Doubtful in the latest NBA injury report are excluded.
 """
 import json
 import os
@@ -18,15 +19,57 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
+try:
+    from fetch_latest_report import fetch_latest_report, load_injuries
+except ImportError as import_error:
+    # If the PDF reader isn't installed, the optimizer still works without injury data
+    fetch_latest_report = None
+    load_injuries = None
+    INJURY_IMPORT_ERROR = str(import_error)
+else:
+    INJURY_IMPORT_ERROR = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 GAME_LOG_FILE = os.path.join(BASE_DIR, "data", "game_logs.csv")
 ROSTER_SIZE = 8
 FEATURES = ["form5", "season_avg", "min_avg", "home"]
+EXCLUDED_STATUSES = ("Out", "Doubtful")
 
 
 def log(msg):
     # stderr only, so stdout stays pure JSON for Node
     print(msg, file=sys.stderr)
+
+
+def normalize_name(name):
+    """Makes names comparable: lowercase, no periods, single spaces."""
+    return " ".join(name.replace(".", "").lower().split())
+
+
+def apply_injuries(players):
+    """Removes Out and Doubtful players. Returns (remaining players, excluded names)."""
+    if load_injuries is None:
+        log(f"Injury data unavailable: {INJURY_IMPORT_ERROR}")
+        return players, []
+
+    try:
+        fetch_latest_report()
+    except Exception as error:  # a failed download should not stop the lineup
+        log(f"Could not refresh injury report: {error}")
+
+    injuries = load_injuries()
+    out_names = {
+        normalize_name(name)
+        for name, status in injuries.items()
+        if status in EXCLUDED_STATUSES
+    }
+    remaining, excluded = [], []
+    for p in players:
+        if normalize_name(p["name"]) in out_names:
+            excluded.append(p["name"])
+        else:
+            remaining.append(p)
+    return remaining, excluded
 
 
 def build_features(logs):
@@ -147,6 +190,7 @@ def optimize_lineup(players, budget, predictions, requirements=None):
 
 
 def run(players, budget, requirements):
+    players, excluded = apply_injuries(players)
     spreads = {}
     if os.path.exists(GAME_LOG_FILE):
         logs = pd.read_csv(GAME_LOG_FILE)
@@ -163,6 +207,9 @@ def run(players, budget, requirements):
         predictions = {p["id"]: float(p.get("projectedPoints", 0)) for p in players}
         note = "Using placeholder projections (no game logs found)"
 
+    if excluded:
+        note += f". Excluded {len(excluded)} players listed as Out or Doubtful"
+
     chosen = optimize_lineup(players, budget, predictions, requirements)
     if chosen is None:
         return {
@@ -172,6 +219,7 @@ def run(players, budget, requirements):
             "remainingBudget": budget,
             "status": "error",
             "message": "No lineup fits the budget and position requirements. Try a higher budget or lower minimums.",
+            "excluded": excluded,
         }
 
     lineup = []
@@ -197,6 +245,7 @@ def run(players, budget, requirements):
         "remainingBudget": budget - total_salary,
         "status": "success",
         "message": f"✅ {note}",
+        "excluded": excluded,
     }
 
 
