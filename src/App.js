@@ -41,6 +41,8 @@ function App() {
 
   // Maximum players allowed from one team (0 = no limit)
   const [maxPerTeam, setMaxPerTeam] = useState(0);
+  // "balanced", "safe" (consistent players), or "upside" (boom-or-bust players)
+  const [riskMode, setRiskMode] = useState("balanced");
 
   const totalRequired = Object.values(requirements).reduce((a, b) => a + b, 0);
 
@@ -96,7 +98,13 @@ function App() {
       const response = await fetch(`${API_URL}/api/optimize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ budget, players, requirements, maxPerTeam }),
+        body: JSON.stringify({
+          budget,
+          players,
+          requirements,
+          maxPerTeam,
+          riskMode,
+        }),
       });
       if (!response.ok) {
         throw new Error(`backend returned status ${response.status}`);
@@ -185,6 +193,26 @@ function App() {
                   </label>
                 ))}
               </div>
+            </div>
+
+            {/* Risk mode */}
+            <div className="mb-8">
+              <label className="block text-sm font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                Risk style
+              </label>
+              <select
+                value={riskMode}
+                onChange={(e) => setRiskMode(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg p-2 bg-white font-normal"
+              >
+                <option value="balanced">
+                  Balanced: highest projected points
+                </option>
+                <option value="safe">Safe: favor consistent players</option>
+                <option value="upside">
+                  Upside: favor boom-or-bust players
+                </option>
+              </select>
             </div>
 
             {/* Team limit */}

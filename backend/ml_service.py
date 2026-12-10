@@ -35,6 +35,7 @@ GAME_LOG_FILE = os.path.join(BASE_DIR, "data", "game_logs.csv")
 MODEL_FILE = os.path.join(BASE_DIR, "data", "model.joblib")
 MODEL_INFO_FILE = os.path.join(BASE_DIR, "data", "model_info.json")
 ROSTER_SIZE = 8
+RISK_WEIGHT = 0.5  # how much the spread shifts a score in safe or upside mode
 FEATURES = ["form5", "season_avg", "min_avg", "home"]
 EXCLUDED_STATUSES = ("Out", "Doubtful")
 
@@ -234,7 +235,7 @@ def load_or_train(logs):
     return train_model(logs)
 
 
-def run(players, budget, requirements, max_per_team=None):
+def run(players, budget, requirements, max_per_team=None, risk_mode="balanced"):
     players, excluded = apply_injuries(players)
     spreads = {}
     features_by_player = {}
@@ -259,7 +260,14 @@ def run(players, budget, requirements, max_per_team=None):
     if excluded:
         note += f". Excluded {len(excluded)} players listed as Out or Doubtful"
 
-    chosen = optimize_lineup(players, budget, predictions, requirements, max_per_team)
+    # Risk mode changes what the optimizer maximizes, not the projections shown:
+    # "safe" lowers the score of volatile players, "upside" raises it.
+    sign = {"safe": -1, "upside": 1}.get(risk_mode, 0)
+    scores = {
+        pid: predictions[pid] + sign * RISK_WEIGHT * (spreads.get(pid) or 0)
+        for pid in predictions
+    }
+    chosen = optimize_lineup(players, budget, scores, requirements, max_per_team)
     if chosen is None:
         return {
             "lineup": [],
@@ -302,5 +310,8 @@ def run(players, budget, requirements, max_per_team=None):
 
 if __name__ == "__main__":
     args = json.loads(sys.argv[1])
-    result = run(args["players"], args["budget"], args.get("requirements") or {}, args.get("maxPerTeam"))
+    result = run(
+        args["players"], args["budget"], args.get("requirements") or {},
+        args.get("maxPerTeam"), args.get("riskMode", "balanced"),
+    )
     print(json.dumps(result))

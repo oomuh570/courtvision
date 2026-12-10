@@ -262,7 +262,7 @@ app.get("/api/players/position/:position", (req, res) => {
 
 // Optimize: runs the ML service with the budget and position requirements
 app.post("/api/optimize", (req, res) => {
-  const { budget, requirements, maxPerTeam } = req.body;
+  const { budget, requirements, maxPerTeam, riskMode } = req.body;
 
   if (!budget) {
     return res.json({ status: "error", message: "Budget is required" });
@@ -282,6 +282,7 @@ app.post("/api/optimize", (req, res) => {
       budget: budget,
       requirements: requirements || {},
       maxPerTeam: maxPerTeam || null,
+      riskMode: riskMode || "balanced",
     }),
   ]);
 
