@@ -23,7 +23,7 @@ function Footer() {
             <ul className="space-y-2 text-sm">
               <li>
                 <a
-                  href="https://github.com/ochihaiomuha/courtvision"
+                  href="https://github.com/oomuh570/courtvision"
                   className="text-gray-400 hover:text-white transition"
                 >
                   GitHub
@@ -46,7 +46,7 @@ function Footer() {
               </li>
               <li>
                 <a
-                  href="https://github.com/ochihaiomuha"
+                  href="https://github.com/oomuh570"
                   className="text-gray-400 hover:text-white transition"
                 >
                   GitHub Profile
@@ -72,7 +72,7 @@ function Footer() {
           <p>&copy; 2026 CourtVision. All rights reserved.</p>
           <div className="flex space-x-6 mt-4 md:mt-0">
             <a
-              href="https://github.com/ochihaiomuha/courtvision"
+              href="https://github.com/oomuh570/courtvision"
               className="hover:text-white transition"
             >
               License
