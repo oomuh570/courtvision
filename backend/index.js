@@ -1,11 +1,94 @@
 const express = require("express");
 const cors = require("cors");
+const rateLimit = require("express-rate-limit");
 const { spawn } = require("child_process");
 require("dotenv").config();
 
 const app = express();
+
+// Render sits behind a proxy, so trust it to pass along the visitor's real IP.
+// Without this, every visitor would share one rate limit.
+app.set("trust proxy", 1);
+
 app.use(cors());
 app.use(express.json());
+
+const ROSTER_SIZE = 8;
+const ALLOWED_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
+const ALLOWED_RISK_MODES = ["balanced", "safe", "upside"];
+const BUDGET_MIN = 30000;
+const BUDGET_MAX = 70000;
+
+// Allows 10 lineup requests per minute per visitor
+const optimizeLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    status: "error",
+    message: "Too many lineup requests. Wait a minute and try again.",
+  },
+});
+
+// Checks the request body before anything runs. Returns an error message, or null if the input is fine.
+function validateOptimizeInput(body) {
+  const { budget, requirements, maxPerTeam, riskMode, threshold } = body;
+
+  if (typeof budget !== "number" || !Number.isFinite(budget)) {
+    return "Budget is required and must be a number";
+  }
+  if (budget < BUDGET_MIN || budget > BUDGET_MAX) {
+    return `Budget must be between ${BUDGET_MIN} and ${BUDGET_MAX}`;
+  }
+
+  const reqs = requirements ?? {};
+  if (typeof reqs !== "object" || Array.isArray(reqs)) {
+    return "Requirements must be an object";
+  }
+  let minimumTotal = 0;
+  for (const [position, minimum] of Object.entries(reqs)) {
+    if (!ALLOWED_POSITIONS.includes(position)) {
+      return `Unknown position: ${position}`;
+    }
+    if (!Number.isInteger(minimum) || minimum < 0 || minimum > 3) {
+      return `Minimum for ${position} must be a whole number from 0 to 3`;
+    }
+    minimumTotal += minimum;
+  }
+  if (minimumTotal > ROSTER_SIZE) {
+    return `Position minimums add up to ${minimumTotal}, but the roster holds ${ROSTER_SIZE} players`;
+  }
+
+  // 0 or empty means no team limit
+  if (maxPerTeam != null && maxPerTeam !== 0) {
+    if (
+      !Number.isInteger(maxPerTeam) ||
+      maxPerTeam < 1 ||
+      maxPerTeam > ROSTER_SIZE
+    ) {
+      return `Max players per team must be a whole number from 1 to ${ROSTER_SIZE}`;
+    }
+  }
+
+  if (riskMode != null && !ALLOWED_RISK_MODES.includes(riskMode)) {
+    return "Risk mode must be balanced, safe, or upside";
+  }
+
+  // Empty means no target score
+  if (threshold != null) {
+    if (
+      typeof threshold !== "number" ||
+      !Number.isFinite(threshold) ||
+      threshold < 0 ||
+      threshold > 1000
+    ) {
+      return "Target score must be a number from 0 to 1000";
+    }
+  }
+
+  return null;
+}
 
 // Fetch current NBA players using the Python script (NBA.com via nba_api)
 async function fetchNBAPlayers() {
@@ -261,12 +344,15 @@ app.get("/api/players/position/:position", (req, res) => {
 });
 
 // Optimize: runs the ML service with the budget and position requirements
-app.post("/api/optimize", (req, res) => {
-  const { budget, requirements, maxPerTeam, riskMode, threshold } = req.body;
+app.post("/api/optimize", optimizeLimiter, (req, res) => {
+  const body = req.body ?? {};
 
-  if (!budget) {
-    return res.json({ status: "error", message: "Budget is required" });
+  const problem = validateOptimizeInput(body);
+  if (problem) {
+    return res.json({ status: "error", message: problem });
   }
+
+  const { budget, requirements, maxPerTeam, riskMode, threshold } = body;
 
   console.log(
     `⏳ Optimizing with budget: $${budget.toLocaleString()}`,
