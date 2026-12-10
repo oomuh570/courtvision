@@ -4,6 +4,7 @@ import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const ROSTER_SIZE = 8;
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
 // One color per position so the lineup is easy to scan
 const POSITION_STYLES = {
@@ -48,7 +49,7 @@ function App() {
     setPlayersLoading(true);
     setError("");
     try {
-      const response = await fetch("http://localhost:5000/api/players");
+      const response = await fetch(`${API_URL}/api/players`);
       if (!response.ok) {
         throw new Error(`backend returned status ${response.status}`);
       }
@@ -81,7 +82,7 @@ function App() {
     setLineup(null);
 
     try {
-      const response = await fetch("http://localhost:5000/api/optimize", {
+      const response = await fetch(`${API_URL}/api/optimize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ budget, players, requirements }),
