@@ -14,6 +14,7 @@ import os
 import sys
 
 import numpy as np
+import joblib
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import RandomForestRegressor
@@ -31,6 +32,8 @@ else:
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 GAME_LOG_FILE = os.path.join(BASE_DIR, "data", "game_logs.csv")
+MODEL_FILE = os.path.join(BASE_DIR, "data", "model.joblib")
+MODEL_INFO_FILE = os.path.join(BASE_DIR, "data", "model_info.json")
 ROSTER_SIZE = 8
 FEATURES = ["form5", "season_avg", "min_avg", "home"]
 EXCLUDED_STATUSES = ("Out", "Doubtful")
@@ -152,7 +155,7 @@ def player_spreads(players, logs):
     return spreads
 
 
-def optimize_lineup(players, budget, predictions, requirements=None):
+def optimize_lineup(players, budget, predictions, requirements=None, max_per_team=None):
     """
     Pick ROSTER_SIZE players that maximize predicted points, within budget,
     with at least the required number of players at each position.
@@ -178,6 +181,13 @@ def optimize_lineup(players, budget, predictions, requirements=None):
             lower.append(minimum)
             upper.append(np.inf)
 
+    # At most max_per_team players from any one team (team stacking limit)
+    if max_per_team:
+        for team in sorted({p["team"] for p in players}):
+            rows.append([1 if p["team"] == team else 0 for p in players])
+            lower.append(0)
+            upper.append(max_per_team)
+
     result = milp(
         c=c,
         integrality=np.ones(n),
@@ -189,13 +199,27 @@ def optimize_lineup(players, budget, predictions, requirements=None):
     return [players[i] for i in range(n) if result.x[i] > 0.5]
 
 
-def run(players, budget, requirements):
+def load_or_train(logs):
+    """Loads the saved model from save_model.py. Trains a new one if it's missing or unreadable."""
+    if os.path.exists(MODEL_FILE) and os.path.exists(MODEL_INFO_FILE):
+        try:
+            model = joblib.load(MODEL_FILE)
+            with open(MODEL_INFO_FILE) as f:
+                info = json.load(f)
+            log("Loaded saved model")
+            return model, info["mae"], info["n_rows"]
+        except Exception as error:
+            log(f"Could not load saved model, training instead: {error}")
+    return train_model(logs)
+
+
+def run(players, budget, requirements, max_per_team=None):
     players, excluded = apply_injuries(players)
     spreads = {}
     if os.path.exists(GAME_LOG_FILE):
         logs = pd.read_csv(GAME_LOG_FILE)
         logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
-        model, mae, n_rows = train_model(logs)
+        model, mae, n_rows = load_or_train(logs)
         predictions = predict_points(players, logs, model)
         spreads = player_spreads(players, logs)
         if mae is not None:
@@ -210,7 +234,7 @@ def run(players, budget, requirements):
     if excluded:
         note += f". Excluded {len(excluded)} players listed as Out or Doubtful"
 
-    chosen = optimize_lineup(players, budget, predictions, requirements)
+    chosen = optimize_lineup(players, budget, predictions, requirements, max_per_team)
     if chosen is None:
         return {
             "lineup": [],
@@ -251,5 +275,5 @@ def run(players, budget, requirements):
 
 if __name__ == "__main__":
     args = json.loads(sys.argv[1])
-    result = run(args["players"], args["budget"], args.get("requirements") or {})
+    result = run(args["players"], args["budget"], args.get("requirements") or {}, args.get("maxPerTeam"))
     print(json.dumps(result))

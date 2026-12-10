@@ -31,6 +31,9 @@ function App() {
     C: 1,
   });
 
+  // Maximum players allowed from one team (0 = no limit)
+  const [maxPerTeam, setMaxPerTeam] = useState(0);
+
   const totalRequired = Object.values(requirements).reduce((a, b) => a + b, 0);
 
   const updateRequirement = (pos, value) => {
@@ -85,7 +88,7 @@ function App() {
       const response = await fetch(`${API_URL}/api/optimize`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ budget, players, requirements }),
+        body: JSON.stringify({ budget, players, requirements, maxPerTeam }),
       });
       if (!response.ok) {
         throw new Error(`backend returned status ${response.status}`);
@@ -174,6 +177,25 @@ function App() {
                   </label>
                 ))}
               </div>
+            </div>
+
+            {/* Team limit */}
+            <div className="mb-8">
+              <label className="block text-sm font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                Max players per team
+              </label>
+              <select
+                value={maxPerTeam}
+                onChange={(e) => setMaxPerTeam(Number(e.target.value))}
+                className="w-full border border-slate-300 rounded-lg p-2 bg-white font-normal"
+              >
+                <option value={0}>No limit</option>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-3">
