@@ -27,16 +27,30 @@ function App() {
     setRequirements((prev) => ({ ...prev, [pos]: Number(value) }));
   };
 
+  // Turns a failed request into a message the user can act on
+  const describeError = (err) => {
+    if (err instanceof TypeError) {
+      return "Could not reach the backend. Make sure it is running on port 5000.";
+    }
+    return `Something went wrong: ${err.message}. Check the backend terminal for details.`;
+  };
+
   const fetchPlayers = async () => {
     setPlayersLoading(true);
     setError("");
     try {
       const response = await fetch("http://localhost:5000/api/players");
+      if (!response.ok) {
+        throw new Error(`backend returned status ${response.status}`);
+      }
       const data = await response.json();
-      setPlayers(data.players || []);
-    } catch (error) {
-      console.error("Error fetching players:", error);
-      setError("Error fetching players. Make sure backend is running!");
+      if (!data.players || data.players.length === 0) {
+        throw new Error("no players were returned");
+      }
+      setPlayers(data.players);
+    } catch (err) {
+      console.error("Error fetching players:", err);
+      setError(`Could not load players. ${describeError(err)}`);
     }
     setPlayersLoading(false);
   };
@@ -63,11 +77,14 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ budget, players, requirements }),
       });
+      if (!response.ok) {
+        throw new Error(`backend returned status ${response.status}`);
+      }
       const data = await response.json();
       setLineup(data);
-    } catch (error) {
-      setError("Error connecting to backend.");
-      console.error("Error:", error);
+    } catch (err) {
+      console.error("Error optimizing lineup:", err);
+      setError(describeError(err));
     }
     setLoading(false);
   };
@@ -170,6 +187,19 @@ function App() {
               >
                 {loading ? "⏳ Optimizing Lineup..." : "🎯 Get Optimal Lineup"}
               </button>
+
+              {/* Hints under the buttons */}
+              {loading && (
+                <p className="text-center text-sm text-gray-600">
+                  This can take up to a minute the first time, while the model
+                  trains.
+                </p>
+              )}
+              {!loading && players.length === 0 && (
+                <p className="text-center text-sm text-gray-500">
+                  Load players first, then get your lineup.
+                </p>
+              )}
             </div>
           </div>
 
