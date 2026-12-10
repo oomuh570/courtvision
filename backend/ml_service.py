@@ -1,194 +1,184 @@
+"""
+CourtVision ML service.
+
+Input (sys.argv[1], JSON): {"players": [...], "budget": int, "requirements": {"PG": 1, ...}}
+Output (stdout, JSON only): lineup, totals, and a message.
+
+Training data: backend/data/game_logs.csv (real NBA game logs from download_game_logs.py).
+If that file is missing, the placeholder projectedPoints from the player list are used.
+Scoring: NBA's own NBA_FANTASY_PTS column, which uses NBA's official fantasy formula.
+"""
 import json
-import random
-import pandas as pd
+import os
+import sys
+
 import numpy as np
+import pandas as pd
+from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_absolute_error
 
-# Generate historical game data
-def generate_game_history(players, num_games=30):
-    """Simulate historical game performance data"""
-    game_history = []
-    
-    for game_num in range(num_games):
-        for player in players:
-            # Simulate player stats based on their baseline
-            baseline_pts = player['projectedPoints']
-            
-            # Random variation around baseline
-            points = max(0, random.gauss(baseline_pts * 0.8, baseline_pts * 0.2))
-            rebounds = max(0, random.gauss(6, 2))
-            assists = max(0, random.gauss(4, 2))
-            steals = max(0, random.gauss(1.2, 0.5))
-            blocks = max(0, random.gauss(1, 0.5))
-            turnovers = max(0, random.gauss(2, 1))
-            
-            # Calculate fantasy points using NBA scoring
-            fantasy_pts = (
-                points * 1.0 +
-                rebounds * 1.25 +
-                assists * 1.5 +
-                steals * 2.0 +
-                blocks * 2.0 -
-                turnovers * 1.0
-            )
-            
-            game_history.append({
-                'player_id': player['id'],
-                'player_name': player['name'],
-                'position': player['position'],
-                'salary': player['salary'],
-                'team': player['team'],
-                'points': points,
-                'rebounds': rebounds,
-                'assists': assists,
-                'steals': steals,
-                'blocks': blocks,
-                'turnovers': turnovers,
-                'fantasy_pts': fantasy_pts,
-                'game_num': game_num
-            })
-    
-    return game_history
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+GAME_LOG_FILE = os.path.join(BASE_DIR, "data", "game_logs.csv")
+ROSTER_SIZE = 8
+FEATURES = ["form5", "season_avg", "min_avg", "home"]
 
-# Train Random Forest model
-def train_model(game_history):
-    """Train ML model to predict fantasy points"""
-    df = pd.DataFrame(game_history)
-    
-    # Features
-    features = ['points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers']
-    X = df[features]
-    y = df['fantasy_pts']
-    
-    # Train
-    model = RandomForestRegressor(
-        n_estimators=50,
-        random_state=42,
-        max_depth=8,
-        n_jobs=-1
-    )
-    model.fit(X, y)
-    
-    # Accuracy
-    accuracy = model.score(X, y)
-    
-    return model, accuracy, df
 
-# Predict points for a player
-def predict_player_points(player, game_history_df, model):
-    """Predict fantasy points for upcoming game"""
-    player_games = game_history_df[game_history_df['player_id'] == player['id']]
-    
-    if len(player_games) == 0:
-        return player['projectedPoints']
-    
-    # Get recent game averages
-    recent = player_games.tail(5)
-    avg_points = recent['points'].mean()
-    avg_rebounds = recent['rebounds'].mean()
-    avg_assists = recent['assists'].mean()
-    avg_steals = recent['steals'].mean()
-    avg_blocks = recent['blocks'].mean()
-    avg_turnovers = recent['turnovers'].mean()
-    
-    # Predict
-    features = np.array([[avg_points, avg_rebounds, avg_assists, avg_steals, avg_blocks, avg_turnovers]])
-    prediction = model.predict(features)[0]
-    
-    return max(0, prediction)
+def log(msg):
+    # stderr only, so stdout stays pure JSON for Node
+    print(msg, file=sys.stderr)
 
-# Greedy optimizer (simple but effective)
-def optimize_lineup(players, budget, predictions):
-    """Build optimal 8-player lineup"""
-    
-    # Create player list with predictions
-    player_list = []
-    for i, player in enumerate(players):
-        player_list.append({
-            **player,
-            'predicted_pts': predictions[i],
-            'efficiency': predictions[i] / max(player['salary'], 1)  # Points per dollar
-        })
-    
-    # Sort by efficiency
-    player_list.sort(key=lambda x: x['efficiency'], reverse=True)
-    
-    # Greedy selection
-    lineup = []
-    total_salary = 0
-    total_points = 0
-    
-    for player in player_list:
-        if len(lineup) < 8:
-            if total_salary + player['salary'] <= budget:
-                lineup.append(player)
-                total_salary += player['salary']
-                total_points += player['predicted_pts']
-    
-    # Fill remaining spots (if any)
-    if len(lineup) < 8:
-        for player in player_list:
-            if len(lineup) < 8 and player not in lineup:
-                lineup.append(player)
-                total_salary += player['salary']
-                total_points += player['predicted_pts']
-    
+
+def build_features(logs):
+    """Add pre-game features. Each row only uses games played BEFORE it (no leakage)."""
+    logs = logs.sort_values(["PLAYER_ID", "GAME_DATE"]).copy()
+    logs["home"] = logs["MATCHUP"].str.contains(" vs. ", regex=False).astype(int)
+
+    prev_pts = logs.groupby("PLAYER_ID")["NBA_FANTASY_PTS"].shift(1)
+    prev_min = logs.groupby("PLAYER_ID")["MIN"].shift(1)
+    ids = logs["PLAYER_ID"]
+
+    logs["form5"] = prev_pts.groupby(ids).transform(lambda s: s.rolling(5, min_periods=1).mean())
+    logs["season_avg"] = prev_pts.groupby(ids).transform(lambda s: s.expanding().mean())
+    logs["min_avg"] = prev_min.groupby(ids).transform(lambda s: s.rolling(5, min_periods=1).mean())
+    return logs.dropna(subset=FEATURES + ["NBA_FANTASY_PTS"])
+
+
+def train_model(logs):
+    """Train on the first 80% of games by date, test on the last 20%, then refit on everything."""
+    data = build_features(logs)
+    dates = data["GAME_DATE"].sort_values().reset_index(drop=True)
+    cutoff = dates.iloc[int(len(dates) * 0.8)]
+    train = data[data["GAME_DATE"] <= cutoff]
+    test = data[data["GAME_DATE"] > cutoff]
+
+    def new_model():
+        return RandomForestRegressor(n_estimators=100, min_samples_leaf=5, random_state=42, n_jobs=-1)
+
+    mae = None
+    if len(test) > 0:
+        evaluator = new_model()
+        evaluator.fit(train[FEATURES], train["NBA_FANTASY_PTS"])
+        mae = mean_absolute_error(test["NBA_FANTASY_PTS"], evaluator.predict(test[FEATURES]))
+
+    model = new_model()
+    model.fit(data[FEATURES], data["NBA_FANTASY_PTS"])
+    return model, mae, len(data)
+
+
+def player_features(player_logs):
+    """Features for a player's NEXT game, built from their most recent games."""
+    games = player_logs.sort_values("GAME_DATE")
     return {
-        'lineup': lineup[:8],
-        'totalSalary': total_salary,
-        'projectedPoints': round(total_points, 1),
-        'remainingBudget': budget - total_salary
+        "form5": games["NBA_FANTASY_PTS"].tail(5).mean(),
+        "season_avg": games["NBA_FANTASY_PTS"].mean(),
+        "min_avg": games["MIN"].tail(5).mean(),
+        "home": 0.5,  # next game's location is unknown, so use a neutral value
     }
 
-# Main optimization pipeline
-def run_optimization(players, budget):
-    """Full ML pipeline"""
-    try:
-        # 1. Generate historical data
-        game_history = generate_game_history(players)
-        
-        # 2. Train model
-        model, accuracy, df = train_model(game_history)
-        
-        # 3. Predict for all players
-        predictions = [predict_player_points(player, df, model) for player in players]
-        
-        # 4. Optimize
-        result = optimize_lineup(players, budget, predictions)
-        
-        # 5. Add metadata
-        result['modelAccuracy'] = f"{accuracy*100:.1f}%"
-        result['message'] = f"✅ Optimized using ML predictions ({result['modelAccuracy']} accuracy)"
-        result['status'] = 'success'
-        
-        return result
-    except Exception as e:
+
+def predict_points(players, logs, model):
+    by_player = {pid: group for pid, group in logs.groupby("PLAYER_ID")}
+    predictions = {}
+    for p in players:
+        games = by_player.get(p["id"])
+        if games is not None and len(games) > 0:
+            features = pd.DataFrame([player_features(games)])[FEATURES]
+            predictions[p["id"]] = float(model.predict(features)[0])
+        else:
+            # No game history (rookie or no logs): fall back to the placeholder
+            predictions[p["id"]] = float(p.get("projectedPoints", 0))
+    return predictions
+
+
+def optimize_lineup(players, budget, predictions, requirements=None):
+    """
+    Pick ROSTER_SIZE players that maximize predicted points, within budget,
+    with at least the required number of players at each position.
+    Returns the chosen players, or None if no lineup satisfies the rules.
+    """
+    n = len(players)
+    # milp minimizes, so negate points to maximize them
+    c = -np.array([predictions[p["id"]] for p in players], dtype=float)
+
+    rows, lower, upper = [], [], []
+    # Salary cap
+    rows.append([p["salary"] for p in players])
+    lower.append(0)
+    upper.append(budget)
+    # Exactly ROSTER_SIZE players
+    rows.append([1] * n)
+    lower.append(ROSTER_SIZE)
+    upper.append(ROSTER_SIZE)
+    # Minimum players per position
+    for pos, minimum in (requirements or {}).items():
+        if minimum > 0:
+            rows.append([1 if p["position"] == pos else 0 for p in players])
+            lower.append(minimum)
+            upper.append(np.inf)
+
+    result = milp(
+        c=c,
+        integrality=np.ones(n),
+        bounds=Bounds(0, 1),
+        constraints=LinearConstraint(np.array(rows, dtype=float), lower, upper),
+    )
+    if not result.success:
+        return None
+    return [players[i] for i in range(n) if result.x[i] > 0.5]
+
+
+def run(players, budget, requirements):
+    if os.path.exists(GAME_LOG_FILE):
+        logs = pd.read_csv(GAME_LOG_FILE)
+        logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
+        model, mae, n_rows = train_model(logs)
+        predictions = predict_points(players, logs, model)
+        if mae is not None:
+            note = f"Trained on {n_rows} real 2025-26 games. Test MAE: {mae:.1f} fantasy pts"
+        else:
+            note = f"Trained on {n_rows} real 2025-26 games"
+    else:
+        log("⚠️ No game logs found, using placeholder projections")
+        predictions = {p["id"]: float(p.get("projectedPoints", 0)) for p in players}
+        note = "Using placeholder projections (no game logs found)"
+
+    chosen = optimize_lineup(players, budget, predictions, requirements)
+    if chosen is None:
         return {
-            'lineup': [],
-            'totalSalary': 0,
-            'projectedPoints': 0,
-            'message': f'❌ Optimization error: {str(e)}',
-            'status': 'error',
-            'error': str(e)
+            "lineup": [],
+            "totalSalary": 0,
+            "projectedPoints": 0,
+            "remainingBudget": budget,
+            "status": "error",
+            "message": "No lineup fits the budget and position requirements. Try a higher budget or lower minimums.",
         }
 
-# Entry point
-if __name__ == '__main__':
-    import sys
-    
-    try:
-        data = json.loads(sys.argv[1])
-        players = data['players']
-        budget = data['budget']
-        
-        result = run_optimization(players, budget)
-        print(json.dumps(result))
-    except Exception as e:
-        print(json.dumps({
-            'lineup': [],
-            'totalSalary': 0,
-            'projectedPoints': 0,
-            'message': f'Error: {str(e)}',
-            'status': 'error'
-        }))
+    lineup = [
+        {
+            "id": p["id"],
+            "name": p["name"],
+            "position": p["position"],
+            "team": p["team"],
+            "salary": p["salary"],
+            "predicted_pts": round(predictions[p["id"]], 1),
+        }
+        for p in chosen
+    ]
+    total_salary = sum(p["salary"] for p in chosen)
+    total_points = round(sum(predictions[p["id"]] for p in chosen), 1)
+
+    return {
+        "lineup": lineup,
+        "totalSalary": total_salary,
+        "projectedPoints": total_points,
+        "remainingBudget": budget - total_salary,
+        "status": "success",
+        "message": f"✅ {note}",
+    }
+
+
+if __name__ == "__main__":
+    args = json.loads(sys.argv[1])
+    result = run(args["players"], args["budget"], args.get("requirements") or {})
+    print(json.dumps(result))

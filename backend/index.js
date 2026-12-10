@@ -7,25 +7,22 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Fetch NBA players using nba_api Python library
+// Fetch current NBA players using the Python script (NBA.com via nba_api)
 async function fetchNBAPlayers() {
   try {
     console.log("🏀 Fetching NBA players from nba_api...");
     const startTime = Date.now();
 
-    // Call Python script
     const python = spawn("python3", ["fetch_nba_data.py"]);
 
     let output = "";
-    let error = "";
 
     python.stdout.on("data", (data) => {
       output += data.toString();
     });
 
     python.stderr.on("data", (data) => {
-      error += data.toString();
-      console.error("Python stderr:", data.toString());
+      console.log("Python stderr:", data.toString());
     });
 
     return new Promise((resolve) => {
@@ -33,28 +30,26 @@ async function fetchNBAPlayers() {
         const loadTime = Date.now() - startTime;
 
         if (code !== 0) {
-          console.error("❌ Python error:", error);
+          console.error("❌ Python exited with code", code);
           resolve([]);
-        } else {
-          try {
-            // Parse the JSON output
-            const lines = output.split("\n");
-            const jsonLine = lines.find((line) => line.startsWith("["));
+          return;
+        }
 
-            if (jsonLine) {
-              const players = JSON.parse(jsonLine);
-              console.log(
-                `✅ Fetched ${players.length} players in ${loadTime}ms`,
-              );
-              resolve(players);
-            } else {
-              console.error("❌ Could not parse player data");
-              resolve([]);
-            }
-          } catch (e) {
-            console.error("❌ Parse error:", e.message);
+        try {
+          const jsonLine = output
+            .split("\n")
+            .find((line) => line.startsWith("["));
+          if (!jsonLine) {
+            console.error("❌ Could not find player data in Python output");
             resolve([]);
+            return;
           }
+          const players = JSON.parse(jsonLine);
+          console.log(`✅ Fetched ${players.length} players in ${loadTime}ms`);
+          resolve(players);
+        } catch (e) {
+          console.error("❌ Parse error:", e.message);
+          resolve([]);
         }
       });
     });
@@ -64,7 +59,7 @@ async function fetchNBAPlayers() {
   }
 }
 
-// Store players in memory
+// Players held in memory
 let nbaPlayers = [];
 
 // Load players on startup
@@ -73,7 +68,7 @@ async function startup() {
 
   nbaPlayers = await fetchNBAPlayers();
 
-  // Fallback to sample data if API fails
+  // Fallback to sample data if the NBA fetch fails
   if (nbaPlayers.length === 0) {
     console.log("⚠️ nba_api failed. Using sample data...");
     nbaPlayers = [
@@ -167,7 +162,7 @@ async function startup() {
       },
       {
         id: 12,
-        name: "Tyreese Haliburton",
+        name: "Tyrese Haliburton",
         position: "PG",
         salary: 7800,
         team: "IND",
@@ -244,12 +239,10 @@ async function startup() {
 
 // Routes
 
-// Test endpoint
 app.get("/api/test", (req, res) => {
   res.json({ message: "🏀 CourtVision Backend is running!" });
 });
 
-// Get all players
 app.get("/api/players", (req, res) => {
   res.json({
     count: nbaPlayers.length,
@@ -257,7 +250,6 @@ app.get("/api/players", (req, res) => {
   });
 });
 
-// Get players by position
 app.get("/api/players/position/:position", (req, res) => {
   const position = req.params.position.toUpperCase();
   const filtered = nbaPlayers.filter((p) => p.position === position);
@@ -268,20 +260,27 @@ app.get("/api/players/position/:position", (req, res) => {
   });
 });
 
-// Optimize endpoint with ML (FIXED)
+// Optimize: runs the ML service with the budget and position requirements
 app.post("/api/optimize", (req, res) => {
-  const { budget } = req.body;
+  const { budget, requirements } = req.body;
 
-  console.log(`⏳ Optimizing with budget: $${budget.toLocaleString()}`);
+  if (!budget) {
+    return res.json({ status: "error", message: "Budget is required" });
+  }
 
-  let responseSent = false; // Track if response was sent
+  console.log(
+    `⏳ Optimizing with budget: $${budget.toLocaleString()}`,
+    requirements || {},
+  );
 
-  // Call Python ML service
+  let responseSent = false;
+
   const python = spawn("python3", [
     "ml_service.py",
     JSON.stringify({
       players: nbaPlayers,
       budget: budget,
+      requirements: requirements || {},
     }),
   ]);
 
@@ -296,13 +295,30 @@ app.post("/api/optimize", (req, res) => {
     error += data.toString();
   });
 
-  python.on("close", (code) => {
-    if (responseSent) return; // Don't send response twice
+  const sendOnce = (payload) => {
+    if (responseSent) return;
     responseSent = true;
+    res.json(payload);
+  };
+
+  // Training on the full game log can take several seconds
+  const timeoutId = setTimeout(() => {
+    python.kill();
+    sendOnce({
+      lineup: [],
+      totalSalary: 0,
+      projectedPoints: 0,
+      message: "❌ Optimization timeout",
+      status: "timeout",
+    });
+  }, 60000);
+
+  python.on("close", (code) => {
+    clearTimeout(timeoutId);
 
     if (code !== 0) {
       console.error("❌ Python error:", error);
-      res.json({
+      sendOnce({
         lineup: [],
         totalSalary: 0,
         projectedPoints: 0,
@@ -310,47 +326,28 @@ app.post("/api/optimize", (req, res) => {
         status: "error",
         error: error,
       });
-    } else {
-      try {
-        const result = JSON.parse(output);
-        console.log("✅ Optimization successful");
-        res.json(result);
-      } catch (e) {
-        console.error("Parse error:", e);
-        res.json({
-          lineup: [],
-          totalSalary: 0,
-          projectedPoints: 0,
-          message: "❌ Failed to parse results",
-          status: "error",
-        });
-      }
+      return;
     }
-  });
 
-  // Timeout after 30 seconds
-  const timeoutId = setTimeout(() => {
-    if (responseSent) return; // Don't send response twice
-    responseSent = true;
-
-    python.kill();
-    res.json({
-      lineup: [],
-      totalSalary: 0,
-      projectedPoints: 0,
-      message: "❌ Optimization timeout",
-      status: "timeout",
-    });
-  }, 30000);
-
-  // Clear timeout if process finishes before timeout
-  python.on("close", () => {
-    clearTimeout(timeoutId);
+    try {
+      const result = JSON.parse(output);
+      console.log("✅ Optimization successful");
+      sendOnce(result);
+    } catch (e) {
+      console.error("Parse error:", e);
+      sendOnce({
+        lineup: [],
+        totalSalary: 0,
+        projectedPoints: 0,
+        message: "❌ Failed to parse results",
+        status: "error",
+      });
+    }
   });
 });
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`🏀 CourtVision Backend running on http://localhost:${PORT}`);
-  startup(); // Call startup to load players
+  startup();
 });
