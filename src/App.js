@@ -5,6 +5,15 @@ import "./App.css";
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const ROSTER_SIZE = 8;
 
+// One color per position so the lineup is easy to scan
+const POSITION_STYLES = {
+  PG: "bg-blue-100 text-blue-800",
+  SG: "bg-emerald-100 text-emerald-800",
+  SF: "bg-amber-100 text-amber-800",
+  PF: "bg-violet-100 text-violet-800",
+  C: "bg-rose-100 text-rose-800",
+};
+
 function App() {
   const [budget, setBudget] = useState(50000);
   const [loading, setLoading] = useState(false);
@@ -90,36 +99,36 @@ function App() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-br from-blue-600 to-blue-800">
-      <div className="flex-1 p-8">
-        <div className="max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-12">
-            <h1 className="text-5xl font-bold text-white mb-2">
-              🏀 CourtVision
-            </h1>
-            <p className="text-blue-100 text-lg">
-              AI-Powered NBA Fantasy Optimizer
-            </p>
-          </div>
+    <div className="flex flex-col min-h-screen bg-slate-100 text-slate-800">
+      {/* Header */}
+      <header className="bg-slate-900 text-white">
+        <div className="max-w-5xl mx-auto px-6 py-8">
+          <h1 className="text-3xl font-bold tracking-tight">🏀 CourtVision</h1>
+          <p className="text-slate-300 mt-1">
+            AI-powered NBA fantasy lineup optimizer
+          </p>
+        </div>
+      </header>
 
+      <main className="flex-1 w-full">
+        <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
           {/* Player Count Alert */}
           {players.length > 0 && (
-            <div className="bg-blue-100 text-blue-800 p-4 rounded-lg mb-6 text-center font-semibold">
-              ✅ {players.length} NBA Players Loaded
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg font-medium">
+              ✅ {players.length} NBA players loaded
             </div>
           )}
 
           {/* Main Form Card */}
-          <div className="bg-white p-8 rounded-lg shadow-lg mb-8">
+          <section className="bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
             {/* Salary cap */}
             <div className="mb-8">
-              <label className="block text-lg font-semibold text-gray-800 mb-3">
-                Salary Cap Budget:{" "}
-                <span className="text-blue-600 text-2xl">
-                  ${budget.toLocaleString()}
-                </span>
+              <label className="block text-sm font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                Salary cap
               </label>
+              <p className="text-3xl font-bold text-slate-900 mb-3">
+                ${budget.toLocaleString()}
+              </p>
               <input
                 type="range"
                 min="30000"
@@ -127,34 +136,33 @@ function App() {
                 step="1000"
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
-                className="w-full h-3 bg-gray-200 rounded-lg cursor-pointer accent-blue-600"
+                className="w-full h-2 bg-slate-200 rounded-lg cursor-pointer accent-blue-600"
               />
-              <div className="flex justify-between text-sm text-gray-500 mt-2">
-                <span className="font-semibold">$30k</span>
-                <span className="font-semibold">$70k</span>
+              <div className="flex justify-between text-xs text-slate-400 mt-2">
+                <span>$30k</span>
+                <span>$70k</span>
               </div>
             </div>
 
             {/* Position requirements */}
             <div className="mb-8">
-              <p className="text-lg font-semibold text-gray-800 mb-1">
-                Position Requirements
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                Position minimums
               </p>
-              <p className="text-sm text-gray-500 mb-4">
-                Minimum players at each position ({totalRequired} of{" "}
-                {ROSTER_SIZE} roster spots)
+              <p className="text-sm text-slate-500 mb-4">
+                {totalRequired} of {ROSTER_SIZE} roster spots set
               </p>
-              <div className="grid grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {POSITIONS.map((pos) => (
                   <label
                     key={pos}
-                    className="flex flex-col items-center text-sm font-semibold text-gray-700"
+                    className="flex flex-col text-sm font-semibold text-slate-700"
                   >
                     {pos}
                     <select
                       value={requirements[pos]}
                       onChange={(e) => updateRequirement(pos, e.target.value)}
-                      className="mt-2 w-full border border-gray-300 rounded-lg p-2 bg-white"
+                      className="mt-2 w-full border border-slate-300 rounded-lg p-2 bg-white font-normal"
                     >
                       {[0, 1, 2, 3].map((n) => (
                         <option key={n} value={n}>
@@ -171,11 +179,9 @@ function App() {
               <button
                 onClick={fetchPlayers}
                 disabled={playersLoading}
-                className="w-full bg-green-600 text-white py-3 px-4 rounded-lg font-semibold text-lg hover:bg-green-700 disabled:bg-gray-400 transition"
+                className="w-full bg-slate-800 text-white py-3 px-4 rounded-lg font-semibold hover:bg-slate-900 disabled:bg-slate-400 transition"
               >
-                {playersLoading
-                  ? "⏳ Loading Players..."
-                  : "📊 Load NBA Players"}
+                {playersLoading ? "Loading players..." : "Load NBA players"}
               </button>
 
               <button
@@ -183,51 +189,51 @@ function App() {
                 disabled={
                   loading || players.length === 0 || totalRequired > ROSTER_SIZE
                 }
-                className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-400 transition"
+                className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-bold hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 transition"
               >
-                {loading ? "⏳ Optimizing Lineup..." : "🎯 Get Optimal Lineup"}
+                {loading ? "Optimizing lineup..." : "Get optimal lineup"}
               </button>
 
               {/* Hints under the buttons */}
               {loading && (
-                <p className="text-center text-sm text-gray-600">
+                <p className="text-center text-sm text-slate-500">
                   This can take up to a minute the first time, while the model
                   trains.
                 </p>
               )}
               {!loading && players.length === 0 && (
-                <p className="text-center text-sm text-gray-500">
+                <p className="text-center text-sm text-slate-500">
                   Load players first, then get your lineup.
                 </p>
               )}
             </div>
-          </div>
+          </section>
 
           {/* Error Message */}
           {error && (
-            <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-8 rounded">
-              <p className="font-bold text-lg">⚠️ Error</p>
+            <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-r-lg">
+              <p className="font-bold">Something needs attention</p>
               <p className="mt-1">{error}</p>
             </div>
           )}
 
           {/* Results Card */}
           {lineup && (
-            <div className="bg-white p-8 rounded-lg shadow-lg">
-              <h2 className="text-3xl font-bold text-gray-800 mb-4">
-                📋 Recommended Lineup
+            <section className="bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+              <h2 className="text-2xl font-bold text-slate-900 mb-6">
+                Recommended lineup
               </h2>
 
               {lineup.status === "error" ? (
-                <div className="bg-red-100 p-4 rounded text-red-700">
+                <div className="bg-red-50 p-4 rounded-lg text-red-700">
                   <p className="font-bold">{lineup.message}</p>
                 </div>
               ) : lineup.lineup && lineup.lineup.length > 0 ? (
                 <div>
                   {/* Lineup Table */}
-                  <div className="overflow-x-auto mb-6">
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 mb-6">
                     <table className="w-full text-sm">
-                      <thead className="bg-gray-100">
+                      <thead className="bg-slate-50 text-slate-500 uppercase text-xs tracking-wide">
                         <tr>
                           <th className="px-4 py-3 text-left font-semibold">
                             Player
@@ -242,26 +248,33 @@ function App() {
                             Salary
                           </th>
                           <th className="px-4 py-3 text-right font-semibold">
-                            Proj. Pts
+                            Proj. pts
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {lineup.lineup.map((player, idx) => (
-                          <tr key={idx} className="border-b hover:bg-gray-50">
-                            <td className="px-4 py-3 font-medium">
+                          <tr
+                            key={idx}
+                            className="border-t border-slate-100 odd:bg-white even:bg-slate-50"
+                          >
+                            <td className="px-4 py-3 font-medium text-slate-900">
                               {player.name}
                             </td>
                             <td className="px-4 py-3">
-                              <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold">
+                              <span
+                                className={`px-2 py-1 rounded text-xs font-bold ${POSITION_STYLES[player.position] || "bg-slate-100 text-slate-700"}`}
+                              >
                                 {player.position}
                               </span>
                             </td>
-                            <td className="px-4 py-3">{player.team}</td>
+                            <td className="px-4 py-3 text-slate-600">
+                              {player.team}
+                            </td>
                             <td className="px-4 py-3 text-right">
                               ${player.salary.toLocaleString()}
                             </td>
-                            <td className="px-4 py-3 text-right font-bold">
+                            <td className="px-4 py-3 text-right font-bold text-slate-900">
                               {player.predicted_pts
                                 ? player.predicted_pts.toFixed(1)
                                 : player.projectedPoints.toFixed(1)}
@@ -273,47 +286,47 @@ function App() {
                   </div>
 
                   {/* Summary Stats */}
-                  <div className="bg-blue-50 p-6 rounded-lg">
-                    <div className="grid grid-cols-3 gap-4">
-                      <div>
-                        <p className="text-gray-600 text-sm">Total Salary</p>
-                        <p className="text-2xl font-bold text-blue-600">
-                          ${lineup.totalSalary.toLocaleString()}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-600 text-sm">
-                          Remaining Budget
-                        </p>
-                        <p className="text-2xl font-bold text-green-600">
-                          ${lineup.remainingBudget.toLocaleString()}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-gray-600 text-sm">
-                          Projected Points
-                        </p>
-                        <p className="text-2xl font-bold text-purple-600">
-                          {lineup.projectedPoints}
-                        </p>
-                      </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-xs uppercase tracking-wide text-slate-500">
+                        Total salary
+                      </p>
+                      <p className="text-2xl font-bold text-slate-900 mt-1">
+                        ${lineup.totalSalary.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-xs uppercase tracking-wide text-slate-500">
+                        Remaining budget
+                      </p>
+                      <p className="text-2xl font-bold text-emerald-600 mt-1">
+                        ${lineup.remainingBudget.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 rounded-lg p-4">
+                      <p className="text-xs uppercase tracking-wide text-slate-500">
+                        Projected points
+                      </p>
+                      <p className="text-2xl font-bold text-violet-600 mt-1">
+                        {lineup.projectedPoints}
+                      </p>
                     </div>
                   </div>
 
                   {/* Accuracy Note */}
-                  <p className="text-gray-600 text-sm mt-4 text-center italic">
+                  <p className="text-slate-500 text-sm mt-6 text-center italic">
                     {lineup.message}
                   </p>
                 </div>
               ) : (
-                <p className="text-gray-600 text-center italic">
+                <p className="text-slate-500 text-center italic">
                   {lineup.message || "Initializing optimizer..."}
                 </p>
               )}
-            </div>
+            </section>
           )}
         </div>
-      </div>
+      </main>
 
       {/* Footer */}
       <Footer />
