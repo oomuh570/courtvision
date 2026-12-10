@@ -35,6 +35,8 @@ GAME_LOG_FILE = os.path.join(BASE_DIR, "data", "game_logs.csv")
 MODEL_FILE = os.path.join(BASE_DIR, "data", "model.joblib")
 MODEL_INFO_FILE = os.path.join(BASE_DIR, "data", "model_info.json")
 ROSTER_SIZE = 8
+RANGE_GAMES = 20  # how many recent games feed the floor, ceiling, and simulation
+RANGE_Z = 1.45    # floor and ceiling are the average plus or minus this many std devs
 RISK_WEIGHT = 0.5  # how much the spread shifts a score in safe or upside mode
 FEATURES = ["form5", "season_avg", "min_avg", "home"]
 EXCLUDED_STATUSES = ("Out", "Doubtful")
@@ -125,11 +127,12 @@ def player_features(player_logs):
 
 
 def recent_range(player_logs):
-    """Floor and ceiling: the 10th and 90th percentile of the last 10 games' fantasy points."""
-    games = player_logs.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10).dropna()
+    """Floor and ceiling: average plus or minus RANGE_Z std devs of the recent games."""
+    games = player_logs.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(RANGE_GAMES).dropna()
     if len(games) < 5:
         return None, None
-    return safe_round(games.quantile(0.10)), safe_round(games.quantile(0.90))
+    mean, std = games.mean(), games.std()
+    return safe_round(mean - RANGE_Z * std), safe_round(mean + RANGE_Z * std)
 
 
 def recent_spread(player_logs):
@@ -265,7 +268,9 @@ def simulate_lineup(chosen, samples, predictions, spreads, projected_total, thre
         pid = p["id"]
         pool = samples.get(pid)
         if pool is not None and len(pool) >= 5:
-            draws = rng.choice(pool, size=n, replace=True)
+            # Same spread as the floor and ceiling. 1.28 std devs is the 10th to 90th percentile
+            # of a normal curve, so scale the std dev to match RANGE_Z
+            draws = rng.normal(pool.mean(), pool.std() * (RANGE_Z / 1.28), size=n)
         else:
             draws = rng.normal(predictions[pid], spreads.get(pid) or 5.0, size=n)
         totals += draws
@@ -298,7 +303,7 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced", 
         features_by_player = player_feature_values(players, logs)
         ranges = player_ranges(players, logs)
         samples = {
-            pid: group.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10).dropna().values
+            pid: group.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(RANGE_GAMES).dropna().values
             for pid, group in logs.groupby("PLAYER_ID")
         }
         importance = {f: round(float(v), 3) for f, v in zip(FEATURES, model.feature_importances_)}
