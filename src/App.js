@@ -6,6 +6,14 @@ const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
 const ROSTER_SIZE = 8;
 const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
+// Plain-English names for the model's inputs
+const FEATURE_LABELS = {
+  form5: "Recent form (last 5 games)",
+  season_avg: "Season average",
+  min_avg: "Minutes played",
+  home: "Home or away",
+};
+
 // One color per position so the lineup is easy to scan
 const POSITION_STYLES = {
   PG: "bg-blue-100 text-blue-800",
@@ -283,6 +291,13 @@ function App() {
                           >
                             <td className="px-4 py-3 font-medium text-slate-900">
                               {player.name}
+                              {player.features && (
+                                <span className="block text-xs font-normal text-slate-400">
+                                  Form {player.features.form} · Season{" "}
+                                  {player.features.seasonAvg} ·{" "}
+                                  {player.features.minutes} min
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-3">
                               <span
@@ -319,6 +334,42 @@ function App() {
                     ± shows how much each player's scoring swung over their last
                     10 games. A bigger number means a less consistent player.
                   </p>
+
+                  {lineup.featureImportance &&
+                    Object.keys(lineup.featureImportance).length > 0 && (
+                      <div className="bg-slate-50 rounded-lg p-4 mb-6">
+                        <p className="text-xs uppercase tracking-wide text-slate-500 mb-3">
+                          What the model relies on most
+                        </p>
+                        {Object.entries(lineup.featureImportance)
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([name, value]) => (
+                            <div
+                              key={name}
+                              className="flex items-center gap-3 text-sm mb-2"
+                            >
+                              <span className="w-52 text-slate-600">
+                                {FEATURE_LABELS[name] || name}
+                              </span>
+                              <div className="flex-1 bg-slate-200 rounded h-2">
+                                <div
+                                  className="bg-blue-600 h-2 rounded"
+                                  style={{
+                                    width: `${Math.round(value * 100)}%`,
+                                  }}
+                                />
+                              </div>
+                              <span className="w-12 text-right text-slate-600">
+                                {Math.round(value * 100)}%
+                              </span>
+                            </div>
+                          ))}
+                        <p className="text-xs text-slate-500 mt-2">
+                          These are overall weights across all players, not a
+                          breakdown for each pick.
+                        </p>
+                      </div>
+                    )}
 
                   {/* Summary Stats */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

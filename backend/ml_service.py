@@ -199,6 +199,27 @@ def optimize_lineup(players, budget, predictions, requirements=None, max_per_tea
     return [players[i] for i in range(n) if result.x[i] > 0.5]
 
 
+def safe_round(value):
+    """Rounds a number for display; returns None for missing values so the JSON stays valid."""
+    return None if pd.isna(value) else round(float(value), 1)
+
+
+def player_feature_values(players, logs):
+    """The inputs the model used for each player's next game, for display."""
+    by_player = {pid: group for pid, group in logs.groupby("PLAYER_ID")}
+    values = {}
+    for p in players:
+        games = by_player.get(p["id"])
+        if games is not None and len(games) > 0:
+            f = player_features(games)
+            values[p["id"]] = {
+                "form": safe_round(f["form5"]),
+                "seasonAvg": safe_round(f["season_avg"]),
+                "minutes": safe_round(f["min_avg"]),
+            }
+    return values
+
+
 def load_or_train(logs):
     """Loads the saved model from save_model.py. Trains a new one if it's missing or unreadable."""
     if os.path.exists(MODEL_FILE) and os.path.exists(MODEL_INFO_FILE):
@@ -216,12 +237,16 @@ def load_or_train(logs):
 def run(players, budget, requirements, max_per_team=None):
     players, excluded = apply_injuries(players)
     spreads = {}
+    features_by_player = {}
+    importance = {}
     if os.path.exists(GAME_LOG_FILE):
         logs = pd.read_csv(GAME_LOG_FILE)
         logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
         model, mae, n_rows = load_or_train(logs)
         predictions = predict_points(players, logs, model)
         spreads = player_spreads(players, logs)
+        features_by_player = player_feature_values(players, logs)
+        importance = {f: round(float(v), 3) for f, v in zip(FEATURES, model.feature_importances_)}
         if mae is not None:
             note = f"Trained on {n_rows} real 2025-26 games. Test MAE: {mae:.1f} fantasy pts"
         else:
@@ -257,6 +282,7 @@ def run(players, budget, requirements, max_per_team=None):
             "salary": p["salary"],
             "predicted_pts": round(predictions[p["id"]], 1),
             "spread": round(spread, 1) if spread is not None else None,
+            "features": features_by_player.get(p["id"]),
         })
 
     total_salary = sum(p["salary"] for p in chosen)
@@ -268,6 +294,7 @@ def run(players, budget, requirements, max_per_team=None):
         "projectedPoints": total_points,
         "remainingBudget": budget - total_salary,
         "status": "success",
+        "featureImportance": importance,
         "message": f"✅ {note}",
         "excluded": excluded,
     }
