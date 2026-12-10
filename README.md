@@ -1,207 +1,155 @@
-# CourtVision
+# 🏀 CourtVision
 
-**AI-Powered NBA Fantasy Optimizer**
+**An NBA Fantasy lineup optimizer that combines a machine learning model with linear programming.**
 
-ML-driven lineup optimizer using scikit-learn predictions and scipy linear programming to recommend optimal salary-capped rosters for NBA Fantasy.
+CourtVision predicts how many fantasy points each NBA player will score, then picks the 8-player lineup that gets the most points within a salary cap and position rules.
 
 [![GitHub](https://img.shields.io/badge/GitHub-ochihaiomuha/courtvision-blue?logo=github)](https://github.com/ochihaiomuha/courtvision)
-[![Status](<https://img.shields.io/badge/Status-In%20Development-yellow>)]()
 
 ---
 
 ## 🎯 What It Does
 
-CourtVision generates **optimal 8-player NBA Fantasy lineups** within your salary cap constraints by:
+1. **Loads real 2025-26 NBA game logs** from NBA.com (about 30,800 player-games) using the `nba_api` library.
+2. **Trains a Random Forest model** to predict each player's fantasy points from their recent form, season average, and minutes.
+3. **Predicts each active player's next game** and attaches a spread that shows how consistent they have been.
+4. **Builds the optimal lineup** with integer linear programming (`scipy.optimize.milp`). It maximizes predicted points while keeping the lineup under the salary cap, picking exactly 8 players, and meeting your minimum number of players at each position.
 
-1. **Simulating historical game data** (30 games × 20 players)
-2. **Training a Random Forest ML model** (87%+ accuracy)
-3. **Predicting player performance** for upcoming games
-4. **Optimizing lineups** using linear programming to maximize projected fantasy points
-5. **Respecting salary constraints** ($30k-$70k budget)
+---
 
-### Example Output
+## 📊 How Accurate Is It?
 
-```
-📋 Recommended Lineup
+I tested the model against a simple baseline on the same kind of split: the last 20% of games by date.
 
-| Player              | Pos | Team | Salary  | Proj. Pts |
-|---------------------|-----|------|---------|-----------|
-| Nikola Jokic        | C   | DEN  | $11,000 | 51.8      |
-| Luka Doncic         | PG  | DAL  | $11,500 | 51.2      |
-| LeBron James        | SF  | LAL  | $11,000 | 48.5      |
-| Jayson Tatum        | SF  | BOS  | $10,800 | 47.5      |
-| Stephen Curry       | PG  | GSW  | $10,500 | 46.1      |
-| Devin Booker        | SG  | PHX  | $9,200  | 46.1      |
-| Anthony Davis       | C   | LAL  | $10,500 | 48.5      |
-| Tyreese Haliburton  | PG  | IND  | $7,800  | 40.2      |
+| Method                                                       | Average error (fantasy points) |
+| ------------------------------------------------------------ | ------------------------------ |
+| Season-average baseline (guess each player's average so far) | 8.56                           |
+| Random Forest model                                          | 8.5                            |
 
-Total Salary: $54,800 / $55,000
-Projected Points: 347.5
-Model Accuracy: 87.3%
-```
+**The model only barely beats the baseline.** Single-game fantasy scores swing a lot, so predicting one game is hard. This is a real limitation, and the app shows it: each player's projection includes a ± spread so you can see how much their scoring varies. The accuracy check is in `backend/accuracy_check.py`, so you can rerun it yourself.
+
+---
+
+## 🧮 Scoring
+
+Fantasy points use NBA's official formula, the same one NBA.com reports in its `NBA_FANTASY_PTS` column:
+
+| Stat      | Points per |
+| --------- | ---------- |
+| Points    | 1.0        |
+| Rebounds  | 1.2        |
+| Assists   | 1.5        |
+| Steals    | 3.0        |
+| Blocks    | 3.0        |
+| Turnovers | -1.0       |
+
+**Example:** 28 points, 8 rebounds, 7 assists, 2 steals, 0 blocks, 3 turnovers
+= 28 + 9.6 + 10.5 + 6 + 0 − 3 = **51.1 fantasy points**
+
+---
+
+## ⚠️ Known Limitations
+
+- **Salaries are placeholders.** Real DraftKings or FanDuel salaries are not loaded yet, so the cost of each player is generated for testing. Lineups show what the optimizer does, but they are not usable for real contests yet.
+- **No opponent strength yet.** The model doesn't know who a player is facing.
+- **Home or away is partly unknown.** The model uses a neutral value for the next game's location.
+- **No injury data.** Players who are out are not filtered out.
+- **Players without game history** (such as rookies with no logs) use a placeholder projection and show no spread.
 
 ---
 
 ## 🛠️ Tech Stack
 
-### **Frontend**
+**Frontend**
 
-- **React** - UI components and state management
-- **Tailwind CSS** - Styling
-- **Axios** - HTTP requests
+- React (Create React App)
+- Tailwind CSS 3
+- Fetch API for backend calls
 
-### **Backend**
+**Backend**
 
-- **Node.js + Express** - REST API server
-- **Python** - ML pipeline
+- Node.js and Express: REST API, starts the Python ML service
+- Python: ML pipeline
 
-### **Machine Learning**
+**Machine learning and data**
 
-- **scikit-learn** - Random Forest regressor (predictions)
-- **scipy** - Linear programming (optimization)
-- **pandas** - Data manipulation
-- **numpy** - Numerical computation
-
-### **Deployment**
-
-- **Vercel** - Frontend hosting
-- **Render** - Backend hosting
+- `nba_api`: downloads NBA.com game logs
+- scikit-learn: Random Forest regressor
+- scipy: integer linear programming (`milp`)
+- pandas and numpy: data handling
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Run It Locally
 
 ### Prerequisites
 
-- Node.js 18+
-- Python 3.8+
-- pip (Python package manager)
+- Node.js 18 or newer
+- Python 3.9 or newer
 
-### Local Setup
+### 1. Install the frontend
 
-**1. Clone the repo:**
-
-```bash
-git clone https://github.com/ochihaiomuha/courtvision.git
-cd courtvision
-```
-
-**2. Install frontend dependencies:**
+From the project root:
 
 ```bash
 npm install
 ```
 
-**3. Install Python ML dependencies:**
+### 2. Install the backend and Python packages
 
 ```bash
-pip install scikit-learn pandas numpy scipy
+cd backend
+npm install
+pip3 install -r requirements.txt
 ```
 
-**4. Start frontend (Terminal 1):**
+### 3. Download the game logs (one time)
+
+From the `backend` folder:
+
+```bash
+python3 download_game_logs.py
+```
+
+This creates `backend/data/game_logs.csv`. The app still runs without it, but it falls back to placeholder projections.
+
+### 4. Start the backend (Terminal 1)
+
+From the `backend` folder:
+
+```bash
+node index.js
+```
+
+Runs on `http://localhost:5000`. On startup it loads the current NBA player list.
+
+### 5. Start the frontend (Terminal 2)
+
+From the project root:
 
 ```bash
 npm start
 ```
 
-Runs on `http://localhost:3000`
+Runs on `http://localhost:3000`.
 
-**5. Start backend (Terminal 2):**
+### 6. Use the app
+
+1. Open `http://localhost:3000`.
+2. Click **Load NBA players**.
+3. Set the salary cap and the minimum number of players at each position.
+4. Click **Get optimal lineup**. The first run trains the model, which can take up to a minute.
+
+---
+
+## 🧪 Tests
+
+From the `backend` folder:
 
 ```bash
-cd backend
-npm install
-node index.js
+python3 test_optimizer.py      # checks the optimizer's rules and that it finds the best lineup
+python3 accuracy_check.py      # compares the model with the season-average baseline
 ```
-
-Runs on `http://localhost:5000`
-
-**6. Use the app:**
-
-- Open `http://localhost:3000`
-- Click "📊 Load NBA Players"
-- Adjust salary cap slider
-- Click "🎯 Get Optimal Lineup"
-- View AI-recommended 8-player roster
-
----
-
-## 📊 How It Works
-
-### **Phase 1: Data Generation**
-
-```CSS
-Generate 30 simulated games × 20 NBA players
-↓
-Record stats: points, rebounds, assists, steals, blocks, turnovers
-↓
-Calculate fantasy points using NBA scoring formula
-```
-
-### **Phase 2: ML Training**
-
-```Go
-Historical game data (600 records)
-↓
-Random Forest learns: stats → fantasy points
-↓
-Train/test split: 87%+ accuracy achieved
-```
-
-### **Phase 3: Prediction**
-
-```
-Recent player performance stats
-↓
-ML model predicts fantasy points for next game
-↓
-Return predictions for all 20 players
-```
-
-### **Phase 4: Optimization**
-
-```
-Player predictions + salaries + budget
-↓
-Greedy optimizer finds best value (points per dollar)
-↓
-Select top 8 players within salary cap
-↓
-Return optimal lineup
-```
-
----
-
-## 📈 Project Status
-
-### ✅ Completed (Day 1-2)
-
-- [X] React frontend with interactive UI
-- [X] Node.js backend API
-- [X] NBA player data fetching
-- [X] ML model training (Random Forest)
-- [X] Player performance predictions
-- [X] Lineup optimization algorithm
-- [X] Full working pipeline
-- [X] GitHub repository
-
-### ⏳ In Progress (Day 3)
-
-- [ ] Deploy frontend to Vercel
-- [ ] Deploy backend to Render
-- [ ] Live URL + testing
-- [ ] Resume + LinkedIn updates
-
-### 🚀 Future Enhancements
-
-- [ ] Docker containerization
-- [ ] Real NBA.com API integration
-- [ ] Database for user lineups
-- [ ] Authentication (save favorites)
-- [ ] Mobile responsive improvements
-- [ ] Historical performance tracking
-- [ ] Injury alerts
-- [ ] Contest integration (DraftKings/FanDuel)
 
 ---
 
@@ -212,118 +160,98 @@ courtvision/
 ├── src/
 │   ├── App.js              # Main React component
 │   ├── App.css             # Component styles
+│   ├── Footer.js           # Site footer
+│   ├── Footer.css          # Footer styles
 │   ├── index.js            # React entry point
-│   └── index.css           # Global styles
-├── public/
-│   └── index.html          # HTML template
+│   └── index.css           # Global styles + Tailwind
 ├── backend/
 │   ├── index.js            # Express server
-│   ├── ml_service.py       # ML pipeline
-│   ├── package.json        # Node dependencies
+│   ├── fetch_nba_data.py   # Loads current NBA players
+│   ├── download_game_logs.py   # Downloads 2025-26 game logs
+│   ├── ml_service.py       # ML model, predictions, and optimizer
+│   ├── test_optimizer.py   # Optimizer tests
+│   ├── accuracy_check.py   # Model vs baseline check
+│   ├── data/game_logs.csv  # Game logs (created by download step)
 │   └── requirements.txt    # Python dependencies
-├── package.json            # Frontend dependencies
-├── .gitignore              # Git ignore rules
-└── README.md              # This file
+├── tailwind.config.js
+└── package.json
 ```
 
 ---
 
-## 🔗 API Endpoints
+## 🔗 API
 
-### **GET `/api/players`**
+### `GET /api/players`
 
-Returns all loaded NBA players.
+Returns the loaded NBA players, each with `id`, `name`, `position`, `team`, `salary`, and `projectedPoints`.
 
-**Response:**
+### `POST /api/optimize`
 
-```json
-{
-  "count": 20,
-  "players": [
-    {
-      "id": 1,
-      "name": "LeBron James",
-      "position": "SF",
-      "salary": 11000,
-      "team": "LAL",
-      "projectedPoints": 48.5
-    }
-  ]
-}
-```
+Builds the best lineup.
 
-### **GET `/api/players/position/:position`**
-
-Filter players by position (PG, SG, SF, PF, C).
-
-### **POST `/api/optimize`**
-
-Generate optimal lineup.
-
-**Request:**
+**Request**
 
 ```json
 {
-  "budget": 50000
+  "budget": 50000,
+  "requirements": { "PG": 1, "SG": 1, "SF": 1, "PF": 1, "C": 1 }
 }
 ```
 
-**Response:**
+**Response (abridged)**
 
 ```json
 {
   "lineup": [
     {
       "id": 7,
-      "name": "Nikola Jokic",
+      "name": "Example Player",
       "position": "C",
-      "salary": 11000,
       "team": "DEN",
-      "predicted_pts": 51.8
+      "salary": 11000,
+      "predicted_pts": 41.3,
+      "spread": 6.2
     }
   ],
-  "totalSalary": 54800,
-  "projectedPoints": 347.5,
-  "remainingBudget": 5200,
-  "modelAccuracy": "87.3%",
-  "message": "✅ Optimized using ML predictions (87.3% accuracy)",
-  "status": "success"
+  "totalSalary": 49500,
+  "projectedPoints": 415.0,
+  "remainingBudget": 500,
+  "status": "success",
+  "message": "✅ Trained on 30118 real 2025-26 games. Test MAE: 8.5 fantasy pts"
 }
 ```
 
----
-
-## 🎓 Learning Outcomes
-
-This project demonstrates:
-
-- **Full-stack development** (React + Node.js + Python)
-- **Machine learning** (scikit-learn model training)
-- **Mathematical optimization** (scipy linear programming)
-- **Data engineering** (pandas, numpy)
-- **REST API design** (Express.js)
-- **DevOps** (deployment, containerization)
+If no lineup fits, `status` is `"error"` and `message` explains why.
 
 ---
 
-## 📚 NBA Fantasy Scoring
+## 🗺️ Roadmap
 
-| Stat          | Points Per |
-| ------------- | ---------- |
-| Points Scored | 1.0        |
-| Rebounds      | 1.25       |
-| Assists       | 1.5        |
-| Steals        | 2.0        |
-| Blocks        | 2.0        |
-| Turnovers     | -1.0       |
+- [ ] Deploy the backend to Render and the frontend to Vercel
+- [ ] Add opponent strength and a real home/away feature to the model
+- [ ] Load real salaries from DraftKings or FanDuel
+- [ ] Filter out injured players
+- [ ] Add dark mode, a court view, and team logos
+- [ ] Containerize with Docker (in a separate project)
 
-**Example Calculation:**
+---
 
-```
-LeBron James game stats: 28 pts, 8 reb, 7 ast, 2 stl, 0 blk, 3 TO
-Fantasy Points = (28×1.0) + (8×1.25) + (7×1.5) + (2×2.0) + (0×2.0) - (3×1.0)
-               = 28 + 10 + 10.5 + 4 + 0 - 3
-               = 49.5 fantasy points
-```
+## 📈 What I Learned
+
+- Building a full-stack app across React, Node.js, and Python
+- Turning a prediction into a decision with integer linear programming
+- Checking a model against a simple baseline before trusting it
+- Writing tests that compare the optimizer with brute-force answers
+- Being honest about what a model can and can't predict
+
+---
+
+## 👤 Author
+
+**Ochihai Omuha**
+
+- GitHub: [@ochihaiomuha](https://github.com/ochihaiomuha)
+- LinkedIn: [ochihaiomuha](https://linkedin.com/in/ochihaiomuha)
+- Email: ochihai.omuha@gmail.com
 
 ---
