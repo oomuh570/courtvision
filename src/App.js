@@ -43,6 +43,8 @@ function App() {
   const [maxPerTeam, setMaxPerTeam] = useState(0);
   // "balanced", "safe" (consistent players), or "upside" (boom-or-bust players)
   const [riskMode, setRiskMode] = useState("balanced");
+  // Target score for the simulation (blank = the lineup's projected total)
+  const [threshold, setThreshold] = useState("");
 
   const totalRequired = Object.values(requirements).reduce((a, b) => a + b, 0);
 
@@ -104,6 +106,7 @@ function App() {
           requirements,
           maxPerTeam,
           riskMode,
+          threshold: threshold === "" ? null : Number(threshold),
         }),
       });
       if (!response.ok) {
@@ -346,11 +349,13 @@ function App() {
                                   ? player.predicted_pts.toFixed(1)
                                   : player.projectedPoints.toFixed(1)}
                               </span>
-                              {player.spread != null && (
-                                <span className="block text-xs text-slate-400">
-                                  ± {player.spread.toFixed(1)}
-                                </span>
-                              )}
+                              {player.floor != null &&
+                                player.ceiling != null && (
+                                  <span className="block text-xs text-slate-400">
+                                    Range {player.floor.toFixed(1)}–
+                                    {player.ceiling.toFixed(1)}
+                                  </span>
+                                )}
                             </td>
                           </tr>
                         ))}
@@ -359,8 +364,9 @@ function App() {
                   </div>
 
                   <p className="text-xs text-slate-500 mb-6">
-                    ± shows how much each player's scoring swung over their last
-                    10 games. A bigger number means a less consistent player.
+                    Range shows the low and high end of each player's last 10
+                    games (10th to 90th percentile). A bigger number means a
+                    less consistent player.
                   </p>
 
                   {lineup.featureImportance &&
@@ -398,6 +404,60 @@ function App() {
                         </p>
                       </div>
                     )}
+
+                  {lineup.simulation && (
+                    <div className="bg-slate-50 rounded-lg p-4 mb-6">
+                      <p className="text-xs uppercase tracking-wide text-slate-500 mb-3">
+                        Lineup simulation (5,000 imagined nights)
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-4">
+                        <div>
+                          <p className="text-xs text-slate-500">Average</p>
+                          <p className="text-xl font-bold text-slate-900">
+                            {lineup.simulation.mean}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            Floor (10% of nights)
+                          </p>
+                          <p className="text-xl font-bold text-slate-900">
+                            {lineup.simulation.floor}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            Ceiling (10% of nights)
+                          </p>
+                          <p className="text-xl font-bold text-slate-900">
+                            {lineup.simulation.ceiling}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">
+                            Chance to reach {lineup.simulation.threshold}
+                          </p>
+                          <p className="text-xl font-bold text-violet-600">
+                            {Math.round(lineup.simulation.probAbove * 100)}%
+                          </p>
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-3 text-sm text-slate-600">
+                        Target score
+                        <input
+                          type="number"
+                          value={threshold}
+                          onChange={(e) => setThreshold(e.target.value)}
+                          placeholder="Projected total"
+                          className="border border-slate-300 rounded-lg p-2 w-40 bg-white"
+                        />
+                      </label>
+                      <p className="text-xs text-slate-500 mt-2">
+                        Leave blank to use the projected total. After changing
+                        it, click Get optimal lineup to update the chance.
+                      </p>
+                    </div>
+                  )}
 
                   {/* Summary Stats */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

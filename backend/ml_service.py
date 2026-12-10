@@ -124,6 +124,14 @@ def player_features(player_logs):
     }
 
 
+def recent_range(player_logs):
+    """Floor and ceiling: the 10th and 90th percentile of the last 10 games' fantasy points."""
+    games = player_logs.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10).dropna()
+    if len(games) < 5:
+        return None, None
+    return safe_round(games.quantile(0.10)), safe_round(games.quantile(0.90))
+
+
 def recent_spread(player_logs):
     """How much a player's scoring has swung: standard deviation of their last 10 games."""
     games = player_logs.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10)
@@ -154,6 +162,16 @@ def player_spreads(players, logs):
         games = by_player.get(p["id"])
         spreads[p["id"]] = recent_spread(games) if games is not None else None
     return spreads
+
+
+def player_ranges(players, logs):
+    """(floor, ceiling) for each player, or (None, None) when there aren't enough games."""
+    by_player = {pid: group for pid, group in logs.groupby("PLAYER_ID")}
+    ranges = {}
+    for p in players:
+        games = by_player.get(p["id"])
+        ranges[p["id"]] = recent_range(games) if games is not None else (None, None)
+    return ranges
 
 
 def optimize_lineup(players, budget, predictions, requirements=None, max_per_team=None):
@@ -235,11 +253,42 @@ def load_or_train(logs):
     return train_model(logs)
 
 
-def run(players, budget, requirements, max_per_team=None, risk_mode="balanced"):
+def simulate_lineup(chosen, samples, predictions, spreads, projected_total, threshold=None, n=5000):
+    """
+    Simulates n possible nights for a lineup. Each player's score is drawn from their
+    last 10 games (or a normal curve if they have too few games). Players are treated as
+    independent, which ignores any link between teammates' scores.
+    """
+    rng = np.random.default_rng(42)
+    totals = np.zeros(n)
+    for p in chosen:
+        pid = p["id"]
+        pool = samples.get(pid)
+        if pool is not None and len(pool) >= 5:
+            draws = rng.choice(pool, size=n, replace=True)
+        else:
+            draws = rng.normal(predictions[pid], spreads.get(pid) or 5.0, size=n)
+        totals += draws
+
+    if threshold is None:
+        threshold = projected_total  # default: chance of beating the projection
+    floor_, ceiling_ = np.percentile(totals, [10, 90])
+    return {
+        "mean": round(float(totals.mean()), 1),
+        "floor": round(float(floor_), 1),
+        "ceiling": round(float(ceiling_), 1),
+        "threshold": round(float(threshold), 1),
+        "probAbove": round(float((totals >= threshold).mean()), 3),
+    }
+
+
+def run(players, budget, requirements, max_per_team=None, risk_mode="balanced", threshold=None):
     players, excluded = apply_injuries(players)
     spreads = {}
     features_by_player = {}
     importance = {}
+    ranges = {}
+    samples = {}
     if os.path.exists(GAME_LOG_FILE):
         logs = pd.read_csv(GAME_LOG_FILE)
         logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
@@ -247,6 +296,11 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced"):
         predictions = predict_points(players, logs, model)
         spreads = player_spreads(players, logs)
         features_by_player = player_feature_values(players, logs)
+        ranges = player_ranges(players, logs)
+        samples = {
+            pid: group.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10).dropna().values
+            for pid, group in logs.groupby("PLAYER_ID")
+        }
         importance = {f: round(float(v), 3) for f, v in zip(FEATURES, model.feature_importances_)}
         if mae is not None:
             note = f"Trained on {n_rows} real 2025-26 games. Test MAE: {mae:.1f} fantasy pts"
@@ -291,10 +345,13 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced"):
             "predicted_pts": round(predictions[p["id"]], 1),
             "spread": round(spread, 1) if spread is not None else None,
             "features": features_by_player.get(p["id"]),
+            "floor": ranges.get(p["id"], (None, None))[0],
+            "ceiling": ranges.get(p["id"], (None, None))[1],
         })
 
     total_salary = sum(p["salary"] for p in chosen)
     total_points = round(sum(predictions[p["id"]] for p in chosen), 1)
+    simulation = simulate_lineup(chosen, samples, predictions, spreads, total_points, threshold)
 
     return {
         "lineup": lineup,
@@ -303,6 +360,7 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced"):
         "remainingBudget": budget - total_salary,
         "status": "success",
         "featureImportance": importance,
+        "simulation": simulation,
         "message": f"✅ {note}",
         "excluded": excluded,
     }
@@ -312,6 +370,6 @@ if __name__ == "__main__":
     args = json.loads(sys.argv[1])
     result = run(
         args["players"], args["budget"], args.get("requirements") or {},
-        args.get("maxPerTeam"), args.get("riskMode", "balanced"),
+        args.get("maxPerTeam"), args.get("riskMode", "balanced"), args.get("threshold"),
     )
     print(json.dumps(result))
