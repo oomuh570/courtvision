@@ -77,6 +77,14 @@ def player_features(player_logs):
     }
 
 
+def recent_spread(player_logs):
+    """How much a player's scoring has swung: standard deviation of their last 10 games."""
+    games = player_logs.sort_values("GAME_DATE")["NBA_FANTASY_PTS"].tail(10)
+    if len(games) < 2:
+        return None
+    return float(games.std())
+
+
 def predict_points(players, logs, model):
     by_player = {pid: group for pid, group in logs.groupby("PLAYER_ID")}
     predictions = {}
@@ -89,6 +97,16 @@ def predict_points(players, logs, model):
             # No game history (rookie or no logs): fall back to the placeholder
             predictions[p["id"]] = float(p.get("projectedPoints", 0))
     return predictions
+
+
+def player_spreads(players, logs):
+    """Spread for each player, or None when there isn't enough game history."""
+    by_player = {pid: group for pid, group in logs.groupby("PLAYER_ID")}
+    spreads = {}
+    for p in players:
+        games = by_player.get(p["id"])
+        spreads[p["id"]] = recent_spread(games) if games is not None else None
+    return spreads
 
 
 def optimize_lineup(players, budget, predictions, requirements=None):
@@ -129,11 +147,13 @@ def optimize_lineup(players, budget, predictions, requirements=None):
 
 
 def run(players, budget, requirements):
+    spreads = {}
     if os.path.exists(GAME_LOG_FILE):
         logs = pd.read_csv(GAME_LOG_FILE)
         logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
         model, mae, n_rows = train_model(logs)
         predictions = predict_points(players, logs, model)
+        spreads = player_spreads(players, logs)
         if mae is not None:
             note = f"Trained on {n_rows} real 2025-26 games. Test MAE: {mae:.1f} fantasy pts"
         else:
@@ -154,17 +174,19 @@ def run(players, budget, requirements):
             "message": "No lineup fits the budget and position requirements. Try a higher budget or lower minimums.",
         }
 
-    lineup = [
-        {
+    lineup = []
+    for p in chosen:
+        spread = spreads.get(p["id"])
+        lineup.append({
             "id": p["id"],
             "name": p["name"],
             "position": p["position"],
             "team": p["team"],
             "salary": p["salary"],
             "predicted_pts": round(predictions[p["id"]], 1),
-        }
-        for p in chosen
-    ]
+            "spread": round(spread, 1) if spread is not None else None,
+        })
+
     total_salary = sum(p["salary"] for p in chosen)
     total_points = round(sum(predictions[p["id"]] for p in chosen), 1)
 

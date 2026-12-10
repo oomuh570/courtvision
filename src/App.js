@@ -274,16 +274,28 @@ function App() {
                             <td className="px-4 py-3 text-right">
                               ${player.salary.toLocaleString()}
                             </td>
-                            <td className="px-4 py-3 text-right font-bold text-slate-900">
-                              {player.predicted_pts
-                                ? player.predicted_pts.toFixed(1)
-                                : player.projectedPoints.toFixed(1)}
+                            <td className="px-4 py-3 text-right">
+                              <span className="font-bold text-slate-900">
+                                {player.predicted_pts
+                                  ? player.predicted_pts.toFixed(1)
+                                  : player.projectedPoints.toFixed(1)}
+                              </span>
+                              {player.spread != null && (
+                                <span className="block text-xs text-slate-400">
+                                  ± {player.spread.toFixed(1)}
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+
+                  <p className="text-xs text-slate-500 mb-6">
+                    ± shows how much each player's scoring swung over their last
+                    10 games. A bigger number means a less consistent player.
+                  </p>
 
                   {/* Summary Stats */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
