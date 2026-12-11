@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Footer from "./Footer";
+import CourtView from "./CourtView";
 import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -323,6 +324,11 @@ function App() {
                 </div>
               ) : lineup.lineup && lineup.lineup.length > 0 ? (
                 <div>
+                  {/* Court view */}
+                  <div className="mb-6">
+                    <CourtView players={lineup.lineup} />
+                  </div>
+
                   {/* Lineup Table */}
                   <div className="overflow-x-auto rounded-lg border border-slate-200 mb-6 dark:border-slate-800">
                     <table className="w-full text-sm">
