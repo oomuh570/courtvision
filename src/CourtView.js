@@ -1,5 +1,6 @@
 import "./animations.css";
 import PlayerHeadshot from "./PlayerHeadshot";
+import TeamLogo from "./TeamLogo";
 
 // Court-style view: one card per player, laid out on a court background
 const POSITION_STYLES = {
@@ -41,9 +42,10 @@ function CourtView({ players }) {
               <p className="mt-2 font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
                 {player.name}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {player.team} · ${player.salary.toLocaleString()}
-              </p>
+              <div className="flex items-center justify-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                <TeamLogo team={player.team} />
+                <span>· ${player.salary.toLocaleString()}</span>
+              </div>
               <p className="mt-2 text-2xl font-bold text-violet-600 dark:text-violet-400">
                 {points != null ? points.toFixed(1) : "–"}
               </p>
