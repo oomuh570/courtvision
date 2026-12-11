@@ -19,6 +19,7 @@ import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
+from storage import ensure_game_logs
 
 try:
     from fetch_latest_report import fetch_latest_report, load_injuries
@@ -294,8 +295,9 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced", 
     importance = {}
     ranges = {}
     samples = {}
-    if os.path.exists(GAME_LOG_FILE):
-        logs = pd.read_csv(GAME_LOG_FILE)
+    game_log_path = ensure_game_logs()
+    if os.path.exists(game_log_path):
+        logs = pd.read_csv(game_log_path)
         logs["GAME_DATE"] = pd.to_datetime(logs["GAME_DATE"])
         model, mae, n_rows = load_or_train(logs)
         predictions = predict_points(players, logs, model)
