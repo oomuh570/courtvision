@@ -1,3 +1,5 @@
+import "./animations.css";
+
 // Court-style view: one card per player, laid out on a court background
 const POSITION_STYLES = {
   PG: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
@@ -15,14 +17,15 @@ function CourtView({ players }) {
       <div className="pointer-events-none absolute left-1/2 top-4 bottom-4 border-l-2 border-white/70" />
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70" />
 
-      {/* Player cards */}
+      {/* Player cards, fading in one after another */}
       <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {players.map((player) => {
+        {players.map((player, idx) => {
           const points = player.predicted_pts ?? player.projectedPoints;
           return (
             <div
               key={player.id}
-              className="bg-white/95 dark:bg-slate-900/95 rounded-lg shadow p-3 text-center"
+              className="cv-card bg-white/95 dark:bg-slate-900/95 rounded-lg shadow p-3 text-center"
+              style={{ animationDelay: `${idx * 120}ms` }}
             >
               <span
                 className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${POSITION_STYLES[player.position] || "bg-slate-100 text-slate-700"}`}

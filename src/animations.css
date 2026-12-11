@@ -1,0 +1,22 @@
+/* Each court card fades up into place */
+@keyframes cv-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cv-card {
+  animation: cv-fade-up 0.4s ease-out both;
+}
+
+/* Skip the animation for people who ask for less motion */
+@media (prefers-reduced-motion: reduce) {
+  .cv-card {
+    animation: none;
+  }
+}

@@ -3,6 +3,7 @@ import Footer from "./Footer";
 import CourtView from "./CourtView";
 import SalaryChart from "./SalaryChart";
 import RangeChart from "./RangeChart";
+import CountUp from "./CountUp";
 import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -523,7 +524,7 @@ function App() {
                         Projected points
                       </p>
                       <p className="text-2xl font-bold text-violet-600 mt-1 dark:text-violet-400">
-                        {lineup.projectedPoints}
+                        <CountUp value={lineup.projectedPoints} />
                       </p>
                     </div>
                   </div>
