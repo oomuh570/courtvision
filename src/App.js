@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Footer from "./Footer";
 import CourtView from "./CourtView";
 import SalaryChart from "./SalaryChart";
+import RangeChart from "./RangeChart";
 import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -402,9 +403,9 @@ function App() {
                   </div>
 
                   <p className="text-xs text-slate-500 mb-6 dark:text-slate-400">
-                    Range shows the low and high end of each player's last 10
-                    games (10th to 90th percentile). A bigger number means a
-                    less consistent player.
+                    Range shows the low and high end of each player's last 20
+                    games (average plus or minus 1.45 standard deviations). A
+                    bigger number means a less consistent player.
                   </p>
 
                   {lineup.featureImportance &&
@@ -525,6 +526,11 @@ function App() {
                         {lineup.projectedPoints}
                       </p>
                     </div>
+                  </div>
+
+                  {/* Projection range chart */}
+                  <div className="mt-6">
+                    <RangeChart players={lineup.lineup} />
                   </div>
 
                   {/* Salary chart */}
