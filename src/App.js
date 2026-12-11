@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Footer from "./Footer";
 import CourtView from "./CourtView";
+import SalaryChart from "./SalaryChart";
 import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -524,6 +525,11 @@ function App() {
                         {lineup.projectedPoints}
                       </p>
                     </div>
+                  </div>
+
+                  {/* Salary chart */}
+                  <div className="mt-6">
+                    <SalaryChart players={lineup.lineup} budget={budget} />
                   </div>
 
                   {/* Accuracy Note */}
