@@ -1,4 +1,5 @@
 import "./animations.css";
+import PlayerHeadshot from "./PlayerHeadshot";
 
 // Court-style view: one card per player, laid out on a court background
 const POSITION_STYLES = {
@@ -27,6 +28,11 @@ function CourtView({ players }) {
               className="cv-card bg-white/95 dark:bg-slate-900/95 rounded-lg shadow p-3 text-center"
               style={{ animationDelay: `${idx * 120}ms` }}
             >
+              <PlayerHeadshot
+                playerId={player.id}
+                name={player.name}
+                className="mx-auto h-16 w-16 mb-2"
+              />
               <span
                 className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${POSITION_STYLES[player.position] || "bg-slate-100 text-slate-700"}`}
               >
