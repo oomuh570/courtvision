@@ -11,7 +11,7 @@ const POSITION_STYLES = {
   C: "bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200",
 };
 
-function CourtView({ players }) {
+function CourtView({ players, notes = {} }) {
   return (
     <div className="relative rounded-xl overflow-hidden border-4 border-amber-700/60 bg-gradient-to-b from-amber-200 to-amber-300 p-6 dark:from-amber-900 dark:to-amber-950">
       {/* Court lines */}
@@ -52,6 +52,11 @@ function CourtView({ players }) {
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 proj. pts
               </p>
+              {notes[player.name] && (
+                <p className="mt-2 text-xs text-left text-slate-600 dark:text-slate-300">
+                  {notes[player.name]}
+                </p>
+              )}
             </div>
           );
         })}

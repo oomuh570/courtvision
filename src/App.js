@@ -50,6 +50,8 @@ function App() {
   const [riskMode, setRiskMode] = useState("balanced");
   // Target score for the simulation (blank = the lineup's projected total)
   const [threshold, setThreshold] = useState("");
+  // Short notes for each lineup player, keyed by name
+  const [notes, setNotes] = useState({});
 
   // "light" or "dark", remembered in the browser
   const [theme, setTheme] = useState(() => {
@@ -104,6 +106,22 @@ function App() {
     setPlayersLoading(false);
   };
 
+  // Gets a short note for each lineup player. Notes are optional, so a failure is ignored.
+  const fetchNotes = async (lineupPlayers) => {
+    const names = lineupPlayers.map((p) => p.name).join(",");
+    if (!names) return;
+    try {
+      const response = await fetch(
+        `${API_URL}/api/notes?names=${encodeURIComponent(names)}`,
+      );
+      if (!response.ok) return;
+      const data = await response.json();
+      setNotes(data.notes || {});
+    } catch (err) {
+      console.error("Error fetching notes:", err);
+    }
+  };
+
   const handleOptimize = async () => {
     if (players.length === 0) {
       setError("Please load players first!");
@@ -119,6 +137,7 @@ function App() {
     setLoading(true);
     setError("");
     setLineup(null);
+    setNotes({});
 
     try {
       const response = await fetch(`${API_URL}/api/optimize`, {
@@ -138,6 +157,7 @@ function App() {
       }
       const data = await response.json();
       setLineup(data);
+      fetchNotes(data.lineup || []);
     } catch (err) {
       console.error("Error optimizing lineup:", err);
       setError(describeError(err));
@@ -329,7 +349,7 @@ function App() {
                 <div>
                   {/* Court view */}
                   <div className="mb-6">
-                    <CourtView players={lineup.lineup} />
+                    <CourtView players={lineup.lineup} notes={notes} />
                   </div>
 
                   {/* Lineup Table */}

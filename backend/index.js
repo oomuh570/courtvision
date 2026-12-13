@@ -531,6 +531,29 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
   });
 });
 
+// Player notes for the lineup cards. Built from the injury report and game logs.
+app.get("/api/notes", async (req, res) => {
+  const raw = typeof req.query.names === "string" ? req.query.names : "";
+  const names = raw
+    .split(",")
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0 && n.length <= 60)
+    .slice(0, 8);
+
+  if (names.length === 0) {
+    return res.json({ notes: {} });
+  }
+
+  try {
+    const output = await runPython(["notes.py", ...names]);
+    res.json({ notes: JSON.parse(output) });
+  } catch (error) {
+    console.error("❌ Notes failed:", error.message);
+    Sentry.captureException(error);
+    res.json({ notes: {} });
+  }
+});
+
 // Sends any unhandled route errors to Sentry. Must come after all routes.
 Sentry.setupExpressErrorHandler(app);
 
