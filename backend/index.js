@@ -1,8 +1,16 @@
+const Sentry = require("@sentry/node");
 const express = require("express");
 const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
 const { spawn } = require("child_process");
 require("dotenv").config();
+
+// Sends errors to Sentry. If SENTRY_DSN isn't set, this does nothing.
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  environment: process.env.NODE_ENV || "production",
+  tracesSampleRate: 0.1,
+});
 
 const app = express();
 
@@ -12,6 +20,24 @@ app.set("trust proxy", 1);
 
 app.use(cors());
 app.use(express.json());
+
+// One structured log line per request: time, route, status, and duration
+app.use((req, res, next) => {
+  const startedAt = Date.now();
+  res.on("finish", () => {
+    console.log(
+      JSON.stringify({
+        time: new Date().toISOString(),
+        event: "request",
+        method: req.method,
+        path: req.originalUrl,
+        status: res.statusCode,
+        ms: Date.now() - startedAt,
+      }),
+    );
+  });
+  next();
+});
 
 const ROSTER_SIZE = 8;
 const ALLOWED_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -132,26 +158,77 @@ async function fetchNBAPlayers() {
           resolve(players);
         } catch (e) {
           console.error("❌ Parse error:", e.message);
+          Sentry.captureException(e);
           resolve([]);
         }
       });
     });
   } catch (error) {
     console.error("❌ Error fetching players:", error.message);
+    Sentry.captureException(error);
     return [];
   }
+}
+
+// Runs a Python helper, optionally sending it text on stdin, and returns its output
+function runPython(args, input) {
+  return new Promise((resolve, reject) => {
+    const python = spawn("python3", args);
+    let output = "";
+    let errorOutput = "";
+
+    python.stdout.on("data", (data) => {
+      output += data.toString();
+    });
+    python.stderr.on("data", (data) => {
+      errorOutput += data.toString();
+    });
+    python.on("close", (code) => {
+      if (code === 0) {
+        resolve(output);
+      } else {
+        reject(new Error(errorOutput || `exited with code ${code}`));
+      }
+    });
+
+    if (input) python.stdin.write(input);
+    python.stdin.end();
+  });
 }
 
 // Players held in memory
 let nbaPlayers = [];
 
-// Load players on startup
+// Load players on startup: database first, then NBA.com, then sample data
 async function startup() {
   console.log("Starting up...");
 
-  nbaPlayers = await fetchNBAPlayers();
+  // 1. Use the players saved in the database
+  try {
+    const saved = JSON.parse(await runPython(["players_db.py", "load"]));
+    if (saved.length > 0) {
+      nbaPlayers = saved;
+      console.log(`✅ Loaded ${saved.length} players from the database`);
+      return;
+    }
+  } catch (error) {
+    console.log(`⚠️ Database load failed: ${error.message}`);
+    Sentry.captureException(error);
+  }
 
-  // Fallback to sample data if the NBA fetch fails
+  // 2. Otherwise fetch from NBA.com and save the result to the database
+  nbaPlayers = await fetchNBAPlayers();
+  if (nbaPlayers.length > 0) {
+    try {
+      await runPython(["players_db.py", "save"], JSON.stringify(nbaPlayers));
+      console.log(`✅ Saved ${nbaPlayers.length} players to the database`);
+    } catch (error) {
+      console.log(`⚠️ Database save failed: ${error.message}`);
+      Sentry.captureException(error);
+    }
+  }
+
+  // 3. Fall back to sample data if everything above failed
   if (nbaPlayers.length === 0) {
     console.log("⚠️ nba_api failed. Using sample data...");
     nbaPlayers = [
@@ -353,6 +430,7 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
   }
 
   const { budget, requirements, maxPerTeam, riskMode, threshold } = body;
+  const startedAt = Date.now();
 
   console.log(
     `⏳ Optimizing with budget: $${budget.toLocaleString()}`,
@@ -393,6 +471,13 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
   // Training on the full game log can take several seconds
   const timeoutId = setTimeout(() => {
     python.kill();
+    console.log(
+      JSON.stringify({
+        event: "optimize",
+        status: "timeout",
+        ms: Date.now() - startedAt,
+      }),
+    );
     sendOnce({
       lineup: [],
       totalSalary: 0,
@@ -404,9 +489,16 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
 
   python.on("close", (code) => {
     clearTimeout(timeoutId);
+    const ms = Date.now() - startedAt;
 
     if (code !== 0) {
       console.error("❌ Python error:", error);
+      // Python's error output goes to Sentry so the failure is visible there
+      Sentry.captureMessage(`ml_service.py exited with code ${code}`, {
+        level: "error",
+        extra: { stderr: error.slice(0, 2000), budget, riskMode },
+      });
+      console.log(JSON.stringify({ event: "optimize", status: "error", ms }));
       sendOnce({
         lineup: [],
         totalSalary: 0,
@@ -420,10 +512,14 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
 
     try {
       const result = JSON.parse(output);
-      console.log("✅ Optimization successful");
+      console.log(JSON.stringify({ event: "optimize", status: "success", ms }));
       sendOnce(result);
     } catch (e) {
       console.error("Parse error:", e);
+      Sentry.captureException(e);
+      console.log(
+        JSON.stringify({ event: "optimize", status: "parse_error", ms }),
+      );
       sendOnce({
         lineup: [],
         totalSalary: 0,
@@ -434,6 +530,9 @@ app.post("/api/optimize", optimizeLimiter, (req, res) => {
     }
   });
 });
+
+// Sends any unhandled route errors to Sentry. Must come after all routes.
+Sentry.setupExpressErrorHandler(app);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
