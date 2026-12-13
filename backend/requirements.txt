@@ -4,3 +4,4 @@ pandas
 numpy
 pypdf
 boto3
+psycopg2-binary
