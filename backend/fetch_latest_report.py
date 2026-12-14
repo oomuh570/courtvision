@@ -24,7 +24,7 @@ DATA_DIR = Path(__file__).parent / "data"
 PDF_PATH = DATA_DIR / "injury_report.pdf"
 JSON_PATH = DATA_DIR / "injuries.json"
 EASTERN = ZoneInfo("America/New_York")
-LOOKBACK_HOURS = 6
+LOOKBACK_HOURS = 24
 
 
 def candidate_names(now_et):
@@ -45,12 +45,16 @@ def download(url):
 
 
 def fetch_latest_report():
-    """Returns the file name of the newest report that downloaded, or None."""
+    """Downloads the newest report, saves the PDF, and rewrites injuries.json from it."""
     for name in candidate_names(datetime.now(EASTERN)):
         data = download(BASE_URL + name)
         if data and data[:4] == b"%PDF":
             DATA_DIR.mkdir(exist_ok=True)
             PDF_PATH.write_bytes(data)
+            players = parse_injuries(read_pdf_text(PDF_PATH))
+            JSON_PATH.write_text(
+                json.dumps({"report": name, "players": players}, indent=2)
+            )
             return name
     return None
 
