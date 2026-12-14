@@ -1,29 +1,51 @@
-// Site footer: project links and contact details, with no emojis
+// Site footer: copyright, project link, and contact links
+const LINK_STYLE = {
+  color: "rgb(var(--chalk))",
+  fontFamily: '"Big Shoulders Display", Impact, sans-serif',
+  fontSize: 16,
+  textTransform: "uppercase",
+  letterSpacing: "0.12em",
+  textDecoration: "none",
+};
+
+const HEADING_STYLE = {
+  color: "rgb(var(--muted))",
+  fontFamily: '"Big Shoulders Display", Impact, sans-serif',
+  fontSize: 14,
+  textTransform: "uppercase",
+  letterSpacing: "0.2em",
+  marginBottom: 12,
+};
+
 function Footer() {
   return (
-    <footer className="mt-16 border-t border-line">
-      <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-3">
-        <div>
-          <p className="font-display text-2xl font-black uppercase">
-            Court<span className="text-ember">Vision</span>
-          </p>
-          <p className="mt-3 text-muted">
-            AI-powered NBA fantasy optimizer using machine learning and linear
-            programming.
-          </p>
-        </div>
+    <footer
+      className="mt-16 border-t px-6 py-10"
+      style={{
+        borderColor: "rgb(var(--line))",
+        backgroundColor: "rgb(var(--panel))",
+      }}
+    >
+      <div className="mx-auto flex max-w-6xl flex-col gap-8 md:flex-row md:justify-between">
+        <p
+          style={{
+            color: "rgb(var(--muted))",
+            fontSize: 14,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          © 2026 CourtVision
+        </p>
 
         <div>
-          <p className="font-display text-sm uppercase tracking-[0.3em] text-muted">
-            Project
-          </p>
-          <ul className="mt-3 space-y-2">
+          <p style={HEADING_STYLE}>Project</p>
+          <ul className="space-y-2">
             <li>
               <a
                 href="https://github.com/oomuh570/courtvision"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-ember"
+                style={LINK_STYLE}
               >
                 Source code
               </a>
@@ -32,45 +54,31 @@ function Footer() {
         </div>
 
         <div>
-          <p className="font-display text-sm uppercase tracking-[0.3em] text-muted">
-            Contact
-          </p>
-          <ul className="mt-3 space-y-2">
+          <p style={HEADING_STYLE}>Contact</p>
+          <ul className="space-y-2">
             <li>
               <a
                 href="https://github.com/oomuh570"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-ember"
+                style={LINK_STYLE}
               >
                 GitHub profile
               </a>
             </li>
             <li>
               <a
-                href="https://linkedin.com/in/ochihaiomuha"
+                href="https://www.linkedin.com/in/ochi-omuha/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-ember"
+                style={LINK_STYLE}
               >
                 LinkedIn
-              </a>
-            </li>
-            <li>
-              <a
-                href="mailto:ochihai.omuha@gmail.com"
-                className="hover:text-ember"
-              >
-                Email
               </a>
             </li>
           </ul>
         </div>
       </div>
-
-      <p className="border-t border-line px-6 py-4 text-center text-sm text-muted">
-        © 2026 Ochihai Omuha
-      </p>
     </footer>
   );
 }
