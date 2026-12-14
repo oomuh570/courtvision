@@ -8,9 +8,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { chartColors } from "./chartTheme";
 
 // Horizontal bar chart: each player's salary, a total bar, and a line marking the cap
 function SalaryChart({ players, budget }) {
+  const c = chartColors();
+  const TICK = { fill: c.tick, fontSize: 12 };
+  const TOOLTIP_STYLE = {
+    backgroundColor: c.panel,
+    border: `1px solid ${c.line}`,
+    color: c.chalk,
+  };
+
   const totalSalary = players.reduce((sum, p) => sum + p.salary, 0);
 
   // Biggest salaries first, with the lineup total as the last bar
@@ -20,8 +29,8 @@ function SalaryChart({ players, budget }) {
   data.push({ name: "Total", salary: totalSalary, isTotal: true });
 
   return (
-    <div className="bg-slate-50 rounded-lg p-4 mb-6 dark:bg-slate-800">
-      <p className="text-xs uppercase tracking-wide text-slate-500 mb-3 dark:text-slate-400">
+    <div className="border border-line bg-panel p-6">
+      <p className="mb-4 font-display text-lg uppercase tracking-[0.2em] text-muted">
         Salary vs. cap
       </p>
 
@@ -36,33 +45,31 @@ function SalaryChart({ players, budget }) {
               type="number"
               domain={[0, budget]}
               tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
-              tick={{ fill: "#94a3b8", fontSize: 12 }}
+              tick={TICK}
             />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={150}
-              tick={{ fill: "#94a3b8", fontSize: 12 }}
+            <YAxis type="category" dataKey="name" width={150} tick={TICK} />
+            <Tooltip
+              formatter={(value) => `$${value.toLocaleString()}`}
+              contentStyle={TOOLTIP_STYLE}
             />
-            <Tooltip formatter={(value) => `$${value.toLocaleString()}`} />
             <ReferenceLine
               x={budget}
-              stroke="#ef4444"
+              stroke={c.ember}
               strokeDasharray="4 4"
-              label={{ value: "Cap", fill: "#ef4444", position: "top" }}
+              label={{ value: "Cap", fill: c.ember, position: "top" }}
             />
-            <Bar dataKey="salary" radius={[0, 4, 4, 0]}>
+            <Bar dataKey="salary">
               {data.map((row, idx) => (
-                <Cell key={idx} fill={row.isTotal ? "#2563eb" : "#10b981"} />
+                <Cell key={idx} fill={row.isTotal ? c.ember : c.player} />
               ))}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      <p className="text-xs text-slate-500 mt-2 dark:text-slate-400">
-        Cap: ${budget.toLocaleString()}. Green bars are players, blue is the
-        lineup total.
+      <p className="mt-3 text-sm text-muted">
+        Cap: ${budget.toLocaleString()}. Light bars are players, the orange bar
+        is the lineup total.
       </p>
     </div>
   );

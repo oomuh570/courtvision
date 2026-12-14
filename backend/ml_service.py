@@ -368,7 +368,7 @@ def run(players, budget, requirements, max_per_team=None, risk_mode="balanced", 
         "status": "success",
         "featureImportance": importance,
         "simulation": simulation,
-        "message": f"✅ {note}",
+        "message": f"{note}",
         "excluded": excluded,
     }
 

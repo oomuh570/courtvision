@@ -1,85 +1,76 @@
-import "./Footer.css";
-
+// Site footer: project links and contact details, with no emojis
 function Footer() {
   return (
-    <footer className="bg-gray-900 text-gray-300 py-12 mt-16">
-      <div className="max-w-6xl mx-auto px-8">
-        {/* Main Footer Content */}
-        <div className="grid grid-cols-3 gap-8 mb-8">
-          {/* About */}
-          <div>
-            <h3 className="text-white font-bold text-lg mb-4">
-              🏀 CourtVision
-            </h3>
-            <p className="text-sm text-gray-400">
-              AI-powered NBA Fantasy optimizer using machine learning and linear
-              programming.
-            </p>
-          </div>
-
-          {/* Links */}
-          <div>
-            <h3 className="text-white font-bold text-lg mb-4">Quick Links</h3>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <a
-                  href="https://github.com/oomuh570/courtvision"
-                  className="text-gray-400 hover:text-white transition"
-                >
-                  GitHub
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h3 className="text-white font-bold text-lg mb-4">Contact</h3>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <a
-                  href="mailto:ochihai.omuha@gmail.com"
-                  className="text-gray-400 hover:text-white transition"
-                >
-                  Email
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/oomuh570"
-                  className="text-gray-400 hover:text-white transition"
-                >
-                  GitHub Profile
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://linkedin.com/in/ochihaiomuha"
-                  className="text-gray-400 hover:text-white transition"
-                >
-                  LinkedIn
-                </a>
-              </li>
-            </ul>
-          </div>
+    <footer className="mt-16 border-t border-line">
+      <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-3">
+        <div>
+          <p className="font-display text-2xl font-black uppercase">
+            Court<span className="text-ember">Vision</span>
+          </p>
+          <p className="mt-3 text-muted">
+            AI-powered NBA fantasy optimizer using machine learning and linear
+            programming.
+          </p>
         </div>
 
-        {/* Divider */}
-        <hr className="border-gray-700 mb-6" />
+        <div>
+          <p className="font-display text-sm uppercase tracking-[0.3em] text-muted">
+            Project
+          </p>
+          <ul className="mt-3 space-y-2">
+            <li>
+              <a
+                href="https://github.com/oomuh570/courtvision"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-ember"
+              >
+                Source code
+              </a>
+            </li>
+          </ul>
+        </div>
 
-        {/* Bottom Footer */}
-        <div className="flex flex-col md:flex-row justify-between items-center text-sm text-gray-400">
-          <p>&copy; 2026 CourtVision. All rights reserved.</p>
-          <div className="flex space-x-6 mt-4 md:mt-0">
-            <a
-              href="https://github.com/oomuh570/courtvision"
-              className="hover:text-white transition"
-            >
-              License
-            </a>
-          </div>
+        <div>
+          <p className="font-display text-sm uppercase tracking-[0.3em] text-muted">
+            Contact
+          </p>
+          <ul className="mt-3 space-y-2">
+            <li>
+              <a
+                href="https://github.com/oomuh570"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-ember"
+              >
+                GitHub profile
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://linkedin.com/in/ochihaiomuha"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-ember"
+              >
+                LinkedIn
+              </a>
+            </li>
+            <li>
+              <a
+                href="mailto:ochihai.omuha@gmail.com"
+                className="hover:text-ember"
+              >
+                Email
+              </a>
+            </li>
+          </ul>
         </div>
       </div>
+
+      <p className="border-t border-line px-6 py-4 text-center text-sm text-muted">
+        © 2026 Ochihai Omuha
+      </p>
     </footer>
   );
 }

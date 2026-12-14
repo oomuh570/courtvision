@@ -2,58 +2,93 @@ import "./animations.css";
 import PlayerHeadshot from "./PlayerHeadshot";
 import TeamLogo from "./TeamLogo";
 
-// Court-style view: one card per player, laid out on a court background
+// Theme-independent chips so positions stay readable in both palettes
 const POSITION_STYLES = {
-  PG: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-  SG: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200",
-  SF: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
-  PF: "bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200",
-  C: "bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200",
+  PG: "bg-cyan-400 text-slate-900",
+  SG: "bg-amber-400 text-slate-900",
+  SF: "bg-lime-400 text-slate-900",
+  PF: "bg-pink-400 text-slate-900",
+  C: "bg-red-400 text-slate-900",
 };
 
+// Painted court markings. Each line is a positioned box, so the court scales with the page.
+function CourtLines() {
+  const line = "pointer-events-none absolute border-cream/70";
+  return (
+    <>
+      {/* Sidelines and baselines */}
+      <div className={`${line} inset-3 border-2 rounded-sm`} />
+      {/* Half-court line */}
+      <div className={`${line} left-1/2 top-3 bottom-3 border-l-2`} />
+      {/* Center circle */}
+      <div
+        className={`${line} left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 sm:h-32 sm:w-32`}
+      />
+      {/* Paint (key) at each end */}
+      <div
+        className={`${line} left-3 top-1/2 h-[46%] w-[16%] -translate-y-1/2 border-2`}
+      />
+      <div
+        className={`${line} right-3 top-1/2 h-[46%] w-[16%] -translate-y-1/2 border-2`}
+      />
+      {/* Three-point arcs at each end */}
+      <div
+        className={`${line} left-3 top-1/2 h-[80%] w-[30%] -translate-y-1/2 rounded-r-full border-2 border-l-0`}
+      />
+      <div
+        className={`${line} right-3 top-1/2 h-[80%] w-[30%] -translate-y-1/2 rounded-l-full border-2 border-r-0`}
+      />
+    </>
+  );
+}
+
+// Basketball court: hardwood floor, painted lines, and one card per player
 function CourtView({ players, notes = {} }) {
   return (
-    <div className="relative rounded-xl overflow-hidden border-4 border-amber-700/60 bg-gradient-to-b from-amber-200 to-amber-300 p-6 dark:from-amber-900 dark:to-amber-950">
-      {/* Court lines */}
-      <div className="pointer-events-none absolute inset-4 border-2 border-white/70 rounded-lg" />
-      <div className="pointer-events-none absolute left-1/2 top-4 bottom-4 border-l-2 border-white/70" />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70" />
+    <div
+      className="relative overflow-hidden rounded-sm border-2 border-line p-4 sm:p-10"
+      style={{
+        background:
+          "linear-gradient(180deg, rgb(var(--court) / 0.85), rgb(var(--court) / 0.55)), repeating-linear-gradient(90deg, rgb(0 0 0 / 0.06) 0 2px, transparent 2px 64px)",
+      }}
+    >
+      <CourtLines />
 
-      {/* Player cards, fading in one after another */}
-      <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Player cards sit on the floor, fading in one after another */}
+      <div className="relative grid grid-cols-2 gap-4 sm:grid-cols-4">
         {players.map((player, idx) => {
           const points = player.predicted_pts ?? player.projectedPoints;
           return (
             <div
               key={player.id}
-              className="cv-card bg-white/95 dark:bg-slate-900/95 rounded-lg shadow p-3 text-center"
+              className="cv-card group border border-line bg-panel/95 p-4 text-center shadow-[0_12px_30px_rgb(0_0_0/0.35)] transition duration-300 hover:-translate-y-1 hover:-rotate-1 hover:border-ember"
               style={{ animationDelay: `${idx * 120}ms` }}
             >
               <PlayerHeadshot
                 playerId={player.id}
                 name={player.name}
-                className="mx-auto h-16 w-16 mb-2"
+                className="mx-auto h-16 w-16 mb-3"
               />
               <span
-                className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${POSITION_STYLES[player.position] || "bg-slate-100 text-slate-700"}`}
+                className={`inline-block px-2 py-0.5 font-display text-sm font-bold uppercase tracking-wider ${POSITION_STYLES[player.position] || "bg-line text-chalk"}`}
               >
                 {player.position}
               </span>
-              <p className="mt-2 font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+              <p className="mt-2 text-base font-semibold text-chalk truncate">
                 {player.name}
               </p>
-              <div className="flex items-center justify-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-center gap-1 text-xs text-muted">
                 <TeamLogo team={player.team} />
                 <span>· ${player.salary.toLocaleString()}</span>
               </div>
-              <p className="mt-2 text-2xl font-bold text-violet-600 dark:text-violet-400">
+              <p className="mt-3 font-display text-5xl font-black leading-none text-ember">
                 {points != null ? points.toFixed(1) : "–"}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs uppercase tracking-[0.2em] text-muted">
                 proj. pts
               </p>
               {notes[player.name] && (
-                <p className="mt-2 text-xs text-left text-slate-600 dark:text-slate-300">
+                <p className="mt-3 text-left text-sm text-muted">
                   {notes[player.name]}
                 </p>
               )}
