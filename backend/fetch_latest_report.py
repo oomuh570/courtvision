@@ -13,6 +13,7 @@ import json
 import sys
 import urllib.error
 import urllib.request
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -44,8 +45,14 @@ def download(url):
         return None
 
 
+REFRESH_SECONDS = 60 * 60  # refresh the injury report at most once an hour
+
+
 def fetch_latest_report():
-    """Downloads the newest report, saves the PDF, and rewrites injuries.json from it."""
+    """Downloads the newest report and rewrites injuries.json from it.
+    Skips the download if the saved data is less than an hour old."""
+    if JSON_PATH.exists() and time.time() - JSON_PATH.stat().st_mtime < REFRESH_SECONDS:
+        return None
     for name in candidate_names(datetime.now(EASTERN)):
         data = download(BASE_URL + name)
         if data and data[:4] == b"%PDF":
