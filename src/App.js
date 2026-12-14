@@ -4,6 +4,7 @@ import CourtView from "./CourtView";
 import SalaryChart from "./SalaryChart";
 import RangeChart from "./RangeChart";
 import CountUp from "./CountUp";
+import PlayerCount from "./PlayerCount";
 import "./App.css";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
@@ -384,11 +385,8 @@ function App() {
         </section>
 
         {players.length > 0 && (
-          <div
-            className="rise border-l-4 border-l-ember bg-panel px-5 py-3 font-body text-lg"
-            style={{ "--delay": "0ms" }}
-          >
-            {players.length} NBA players loaded
+          <div className="rise" style={{ "--delay": "0ms" }}>
+            <PlayerCount count={players.length} />
           </div>
         )}
 
