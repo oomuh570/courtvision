@@ -1,196 +1,55 @@
-# 🏀 CourtVision
+<p align="center">
+  <img src="public/favicon.svg" width="70" alt="CourtVision logo" />
+</p>
 
-**An NBA Fantasy lineup optimizer that combines a machine learning model with linear programming.**
+# CourtVision
 
-CourtVision predicts how many fantasy points each NBA player will score, then picks the 8-player lineup that gets the most points within a salary cap and position rules.
+A fantasy NBA lineup optimizer. Set a salary cap and position minimums, and CourtVision builds the lineup with the highest projected fantasy points.
 
-**🔗 Live site:** [courtvision-alpha.vercel.app](https://courtvision-alpha.vercel.app)
-**⚙️ Backend API:** https://courtvision-ly4r.onrender.com/api/players
+CourtVision pulls real NBA game logs, projects each player's fantasy points, removes players who are injured, and then solves for the best eight-player lineup that fits the rules.
 
-> The backend runs on Render's free tier, so it sleeps after 15 minutes without traffic. The first visit can take about a minute to wake up.
+- **Live site:** https://courtvision-alpha.vercel.app/
 
-[![GitHub](https://img.shields.io/badge/GitHub-oomuh570/courtvision-blue?logo=github)](https://github.com/oomuh570/courtvision)
+## Features
 
----
+- **Lineup optimizer** that respects the salary cap, roster size, position minimums, and an optional limit on players from one team. It uses integer linear programming (`scipy.optimize.milp`).
+- **Risk modes:** Balanced, Safe, and Upside. Safe lowers the score of volatile players, and Upside raises it.
+- **Projections** from each player's average over their last 5 games and their season average, using NBA's official fantasy points.
+- **Floor and ceiling** from each player's last 20 games.
+- **Simulation** of 5,000 possible nights for a lineup, with the chance of beating the projection.
+- **Injury filter** that removes players listed as Out or Doubtful in the NBA's injury report. The report refreshes each time a lineup is built.
+- **Player notes** that summarize injury status and recent scoring, built from templates.
+- **Charts** for salary against the cap and each player's projection range.
+- **Dark and light themes.**
 
-## 🎯 What It Does
+## How projections work
 
-1. **Loads real 2025-26 NBA game logs** from NBA.com (about 30,800 player-games) using the `nba_api` library.
-2. **Trains a Random Forest model** to predict each player's fantasy points from their recent form, season average, and minutes.
-3. **Predicts each active player's next game** and attaches a spread that shows how consistent they have been.
-4. **Builds the optimal lineup** with integer linear programming (`scipy.optimize.milp`). It maximizes predicted points while keeping the lineup under the salary cap, picking exactly 8 players, and meeting your minimum number of players at each position.
+Each projection is the average of a player's last 5 games and their season average.
 
----
+I tested this against a random forest model on the most recent 20% of games. The simple average had a mean error of 8.14 fantasy points, and the random forest had 8.46. The simpler method was more accurate, so the app uses it. The comparison scripts are in `backend/evaluate_model.py`, `backend/evaluate_features.py`, and `backend/evaluate_serving.py`.
 
-## 📊 How Accurate Is It?
+Game-to-game scores vary a lot, so even the better method is off by about 8 fantasy points on average.
 
-I tested the model against a simple baseline on the same kind of split: the last 20% of games by date.
+## How a lineup gets built
 
-| Method | Average error (fantasy points) |
-|---|---|
-| Season-average baseline (guess each player's average so far) | 8.56 |
-| Random Forest model | 8.5 |
+1. The backend loads the player list, from the database if it's available.
+2. It removes players listed as Out or Doubtful in the latest injury report.
+3. It calculates each remaining player's projection, floor, ceiling, and spread.
+4. It applies the risk mode to each player's score.
+5. The optimizer picks eight players that maximize total projected points within the budget and position rules.
+6. It runs the simulation and returns the lineup, totals, and a message to the frontend.
 
-**The model only barely beats the baseline.** Single-game fantasy scores swing a lot, so predicting one game is hard. This is a real limitation, and the app shows it: each player's projection includes a ± spread so you can see how much their scoring varies. The accuracy check is in `backend/accuracy_check.py`, so you can rerun it yourself.
+## API
 
----
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/players` | Returns the loaded players, with `id`, `name`, `position`, `team`, `salary`, and `projectedPoints` |
+| GET | `/api/players/position/:position` | Returns the players at one position |
+| POST | `/api/optimize` | Builds the best lineup. Limited to 10 requests per minute |
+| GET | `/api/notes?names=...` | Returns template notes for up to eight players, given as a comma-separated list |
 
-## 🧮 Scoring
+Example request body for `/api/optimize`:
 
-Fantasy points use NBA's official formula, the same one NBA.com reports in its `NBA_FANTASY_PTS` column:
-
-| Stat | Points per |
-|---|---|
-| Points | 1.0 |
-| Rebounds | 1.2 |
-| Assists | 1.5 |
-| Steals | 3.0 |
-| Blocks | 3.0 |
-| Turnovers | -1.0 |
-
-**Example:** 28 points, 8 rebounds, 7 assists, 2 steals, 0 blocks, 3 turnovers
-= 28 + 9.6 + 10.5 + 6 + 0 − 3 = **51.1 fantasy points**
-
----
-
-## ⚠️ Known Limitations
-
-- **Salaries are placeholders.** Real DraftKings or FanDuel salaries are not loaded yet, so the cost of each player is generated for testing. Lineups show what the optimizer does, but they are not usable for real contests yet.
-- **No opponent strength yet.** The model doesn't know who a player is facing.
-- **Home or away is partly unknown.** The model uses a neutral value for the next game's location.
-- **No injury data.** Players who are out are not filtered out.
-- **Players without game history** (such as rookies with no logs) use a placeholder projection and show no spread.
-- **Free hosting.** The backend sleeps when idle, so the first request can be slow.
-
----
-
-## 🛠️ Tech Stack
-
-**Frontend**
-- React (Create React App)
-- Tailwind CSS 3
-- Fetch API for backend calls
-- Deployed on Vercel
-
-**Backend**
-- Node.js and Express: REST API, starts the Python ML service
-- Python: ML pipeline
-- Dockerized (`backend/Dockerfile`) and deployed on Render
-
-**Machine learning and data**
-- `nba_api`: downloads NBA.com game logs
-- scikit-learn: Random Forest regressor
-- scipy: integer linear programming (`milp`)
-- pandas and numpy: data handling
-
----
-
-## 🚀 Run It Locally
-
-### Prerequisites
-- Node.js 18 or newer
-- Python 3.9 or newer
-
-### 1. Clone the repo
-```bash
-git clone https://github.com/oomuh570/courtvision.git
-cd courtvision
-```
-
-### 2. Install the frontend
-From the project root:
-```bash
-npm install
-```
-
-### 3. Install the backend and Python packages
-```bash
-cd backend
-npm install
-pip3 install -r requirements.txt
-```
-
-### 4. Download the game logs (one time)
-From the `backend` folder:
-```bash
-python3 download_game_logs.py
-```
-This creates `backend/data/game_logs.csv`. The app still runs without it, but it falls back to placeholder projections.
-
-### 5. Start the backend (Terminal 1)
-From the `backend` folder:
-```bash
-node index.js
-```
-Runs on `http://localhost:5000`. On startup it loads the current NBA player list.
-
-### 6. Start the frontend (Terminal 2)
-From the project root:
-```bash
-npm start
-```
-Runs on `http://localhost:3000`.
-
-To use the live Render backend instead of your local one, create a `.env.local` file in the project root with:
-```
-REACT_APP_API_URL=https://courtvision-ly4r.onrender.com
-```
-
-### 7. Use the app
-1. Open `http://localhost:3000`.
-2. Click **Load NBA players**.
-3. Set the salary cap and the minimum number of players at each position.
-4. Click **Get optimal lineup**. The first run trains the model, which can take up to a minute.
-
----
-
-## 🧪 Tests
-
-From the `backend` folder:
-```bash
-python3 test_optimizer.py      # checks the optimizer's rules and that it finds the best lineup
-python3 accuracy_check.py      # compares the model with the season-average baseline
-```
-
----
-
-## 📁 Project Structure
-
-```
-courtvision/
-├── src/
-│   ├── App.js              # Main React component
-│   ├── App.css             # Component styles
-│   ├── Footer.js           # Site footer
-│   ├── Footer.css          # Footer styles
-│   ├── index.js            # React entry point
-│   └── index.css           # Global styles + Tailwind
-├── backend/
-│   ├── Dockerfile          # Container for the backend (Node + Python)
-│   ├── .dockerignore
-│   ├── index.js            # Express server
-│   ├── fetch_nba_data.py   # Loads current NBA players
-│   ├── download_game_logs.py   # Downloads 2025-26 game logs
-│   ├── ml_service.py       # ML model, predictions, and optimizer
-│   ├── test_optimizer.py   # Optimizer tests
-│   ├── accuracy_check.py   # Model vs baseline check
-│   ├── data/game_logs.csv  # Game logs (created by download step)
-│   └── requirements.txt    # Python dependencies
-├── tailwind.config.js
-└── package.json
-```
-
----
-
-## 🔗 API
-
-### `GET /api/players`
-Returns the loaded NBA players, each with `id`, `name`, `position`, `team`, `salary`, and `projectedPoints`.
-
-### `POST /api/optimize`
-Builds the best lineup.
-
-**Request**
 ```json
 {
   "budget": 50000,
@@ -198,59 +57,83 @@ Builds the best lineup.
 }
 ```
 
-**Response (abridged)**
-```json
-{
-  "lineup": [
-    {
-      "id": 7,
-      "name": "Example Player",
-      "position": "C",
-      "team": "DEN",
-      "salary": 11000,
-      "predicted_pts": 41.3,
-      "spread": 6.2
-    }
-  ],
-  "totalSalary": 49500,
-  "projectedPoints": 415.0,
-  "remainingBudget": 500,
-  "status": "success",
-  "message": "✅ Trained on 30118 real 2025-26 games. Test MAE: 8.5 fantasy pts"
-}
+If no lineup fits the budget and position rules, the response has `status` set to `"error"` and a message that explains why.
+
+## Tech stack
+
+- **Frontend:** React (Create React App), Tailwind CSS, Recharts, Sentry
+- **Backend:** Node.js with Express, Python (pandas, scikit-learn, scipy, nba_api, pypdf, psycopg2, boto3), Sentry
+- **Hosting:** Vercel (frontend), Render (backend, Docker), AWS RDS PostgreSQL (player data), AWS S3 (game logs)
+
+## Project structure
+
+```
+src/                       React frontend (App, CourtView, charts, footer, theme)
+public/                    Static files, favicon, and HTML template
+backend/
+  index.js                 Express API (players, optimize, notes)
+  ml_service.py            Projections, optimizer, floor and ceiling, simulation
+  notes.py                 Template-based player notes
+  injuries.py              Reads the injury report PDF
+  fetch_latest_report.py   Downloads the latest injury report
+  players_db.py            Saves and loads players in PostgreSQL
+  storage.py               Gets game logs from S3
+  download_game_logs.py    Downloads game logs from the NBA API
+  save_model.py            Trains and saves the model
+  evaluate_*.py            Compares projection methods
+  data/                    Game logs, model files, and injury data
 ```
 
-If no lineup fits, `status` is `"error"` and `message` explains why.
+## Running locally
 
----
+**Prerequisites:** Node.js and Python 3.
 
-## 🗺️ Roadmap
+1. Install the frontend:
+   ```bash
+   npm install
+   npm start
+   ```
+   The site runs on http://localhost:3000.
+2. Install the backend:
+   ```bash
+   cd backend
+   npm install
+   pip3 install -r requirements.txt
+   ```
+3. Create `backend/.env` with your database and AWS settings. This file holds credentials, so it stays out of Git.
+4. Start the backend:
+   ```bash
+   node index.js
+   ```
+5. To use the live Render backend instead of your local one, create `.env.local` in the project root with `REACT_APP_API_URL=https://courtvision-ly4r.onrender.com`.
 
-- [x] Deploy the backend to Render and the frontend to Vercel
-- [ ] Add opponent strength and a real home/away feature to the model
-- [ ] Load real salaries from DraftKings or FanDuel
-- [ ] Filter out injured players
-- [ ] Fix the npm audit warnings
-- [ ] Add dark mode, a court view, and team logos
+## Updating the data
 
----
+```bash
+cd backend
+python3 download_game_logs.py   # refresh the game logs
+python3 save_model.py           # retrain the saved model
+```
 
-## 📈 What I Learned
+## Deployment
 
-- Building a full-stack app across React, Node.js, and Python
-- Turning a prediction into a decision with integer linear programming
-- Checking a model against a simple baseline before trusting it
-- Writing tests that compare the optimizer with brute-force answers
-- Containerizing the backend and deploying it to Render, and the frontend to Vercel
-- Being honest about what a model can and can't predict
+Pushing to the `main` branch on GitHub redeploys the frontend on Vercel and the backend on Render. Injury data updates on its own on the server, so it doesn't need a push.
 
----
+## Testing
 
-## 👤 Author
+The tests cover the projection math, the lineup optimizer, the injury filter, and name matching. They run from the `backend` folder:
 
-**Ochihai Omuha**
-- GitHub: [@oomuh570](https://github.com/oomuh570)
-- LinkedIn: [ochihaiomuha](https://linkedin.com/in/ochihaiomuha)
-- Email: ochihai.omuha@gmail.com
+```bash
+pip3 install pytest
+python3 -m pytest -q test_projections.py
+```
 
----
+The projection comparison scripts in `backend/` measure the projection method against past games.
+
+## Limitations
+
+- Projections are estimates, and individual game scores are noisy.
+- The projections don't use opponent strength, and the home or away value is a neutral placeholder for the next game.
+- Injury data depends on the format of the NBA's injury report PDF. If the format changes, the parser needs an update.
+- The database accepts connections from any IP address, protected by a password and SSL. Restricting access is a planned improvement.
+
