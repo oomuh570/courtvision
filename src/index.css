@@ -17,14 +17,21 @@
 }
 
 .light {
-  --ink: 250 243 232;     /* light hardwood background */
-  --panel: 255 252 246;   /* white court paint */
-  --line: 150 118 88;     /* clearly visible brown outlines */
-  --chalk: 40 28 20;      /* dark text */
-  --muted: 88 70 56;      /* darker brown, easier to read on light */
-  --ember: 214 84 16;     /* deeper orange for contrast on light */
-  --court: 222 170 110;   /* light hardwood */
-  --cream: 120 84 50;     /* brown court lines */
+  --ink: 246 236 220;     /* warm sand background */
+  --panel: 255 251 244;   /* off-white court paper */
+  --line: 150 114 82;     /* darker wood-brown outlines, clearly visible */
+  --chalk: 32 22 16;      /* dark brown text */
+  --muted: 110 88 70;     /* readable brown for secondary text */
+  --ember: 230 90 20;     /* deeper orange for contrast on light */
+  --court: 228 180 124;   /* softer light hardwood */
+  --cream: 92 58 30;      /* dark brown court lines, visible on light wood */
+}
+
+/* Every border (header, footer, panels, tables) uses the theme outline color */
+*,
+::before,
+::after {
+  border-color: rgb(var(--line));
 }
 
 body {
@@ -38,6 +45,13 @@ body {
   background-attachment: fixed;
 }
 
+/* Light mode: a much gentler glow */
+.light body {
+  background-image:
+    radial-gradient(circle at 15% 0%, rgb(var(--ember) / 0.06), transparent 45%),
+    radial-gradient(circle at 85% 100%, rgb(var(--court) / 0.12), transparent 50%);
+}
+
 /* Subtle grain over the whole page, for a worn-wood texture */
 body::before {
   content: "";
@@ -47,6 +61,10 @@ body::before {
   opacity: 0.06;
   z-index: 50;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.light body::before {
+  opacity: 0.03;
 }
 
 h1,

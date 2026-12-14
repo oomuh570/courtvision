@@ -14,11 +14,27 @@ import { chartColors } from "./chartTheme";
 function SalaryChart({ players, budget }) {
   const c = chartColors();
   const TICK = { fill: c.tick, fontSize: 12 };
+
+  // Solid tooltip box in the theme colors, with a shadow so it stands off the chart
   const TOOLTIP_STYLE = {
     backgroundColor: c.panel,
     border: `1px solid ${c.line}`,
+    borderRadius: 0,
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+    padding: "10px 14px",
     color: c.chalk,
+    fontSize: 14,
+    fontVariantNumeric: "tabular-nums",
   };
+  const TOOLTIP_LABEL_STYLE = {
+    color: c.chalk,
+    fontFamily: '"Big Shoulders Display", Impact, sans-serif',
+    fontSize: 16,
+    textTransform: "uppercase",
+    letterSpacing: "0.08em",
+    marginBottom: 4,
+  };
+  const TOOLTIP_ITEM_STYLE = { color: c.chalk, padding: 0 };
 
   const totalSalary = players.reduce((sum, p) => sum + p.salary, 0);
 
@@ -51,6 +67,9 @@ function SalaryChart({ players, budget }) {
             <Tooltip
               formatter={(value) => `$${value.toLocaleString()}`}
               contentStyle={TOOLTIP_STYLE}
+              labelStyle={TOOLTIP_LABEL_STYLE}
+              itemStyle={TOOLTIP_ITEM_STYLE}
+              cursor={{ fill: c.line, fillOpacity: 0.15 }}
             />
             <ReferenceLine
               x={budget}
@@ -58,7 +77,7 @@ function SalaryChart({ players, budget }) {
               strokeDasharray="4 4"
               label={{ value: "Cap", fill: c.ember, position: "top" }}
             />
-            <Bar dataKey="salary">
+            <Bar dataKey="salary" name="Salary">
               {data.map((row, idx) => (
                 <Cell key={idx} fill={row.isTotal ? c.ember : c.player} />
               ))}

@@ -12,15 +12,49 @@ import { chartColors } from "./chartTheme";
 // Shows floor, projected, and ceiling when you hover over a player's bar
 function RangeTooltip({ active, payload }) {
   if (!active || !payload || payload.length === 0) return null;
+  const c = chartColors();
   const row = payload[0].payload;
+
+  const boxStyle = {
+    backgroundColor: c.panel,
+    border: `1px solid ${c.line}`,
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+    padding: "12px 14px",
+    minWidth: 180,
+  };
+  const nameStyle = {
+    color: c.chalk,
+    fontFamily: '"Big Shoulders Display", Impact, sans-serif',
+    fontSize: 16,
+    textTransform: "uppercase",
+    letterSpacing: "0.08em",
+    marginBottom: 6,
+  };
+  const rowStyle = {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 16,
+    fontSize: 14,
+    color: c.chalk,
+    fontVariantNumeric: "tabular-nums",
+  };
+  const labelStyle = { color: c.tick };
+
   return (
-    <div className="border border-line bg-panel p-3 text-sm text-chalk shadow-lg">
-      <p className="font-display text-base uppercase tracking-wider">
-        {row.name}
-      </p>
-      <p>Floor: {row.floor.toFixed(1)}</p>
-      <p>Projected: {row.projected.toFixed(1)}</p>
-      <p>Ceiling: {row.ceiling.toFixed(1)}</p>
+    <div style={boxStyle}>
+      <p style={nameStyle}>{row.name}</p>
+      <div style={rowStyle}>
+        <span style={labelStyle}>Floor</span>
+        <span>{row.floor.toFixed(1)}</span>
+      </div>
+      <div style={rowStyle}>
+        <span style={labelStyle}>Projected</span>
+        <span>{row.projected.toFixed(1)}</span>
+      </div>
+      <div style={rowStyle}>
+        <span style={labelStyle}>Ceiling</span>
+        <span>{row.ceiling.toFixed(1)}</span>
+      </div>
     </div>
   );
 }
@@ -64,7 +98,10 @@ function RangeChart({ players }) {
           >
             <XAxis type="number" domain={[0, "auto"]} tick={TICK} />
             <YAxis type="category" dataKey="name" width={150} tick={TICK} />
-            <Tooltip content={<RangeTooltip />} />
+            <Tooltip
+              content={<RangeTooltip />}
+              cursor={{ fill: c.line, fillOpacity: 0.15 }}
+            />
 
             {/* Invisible bar up to the floor, so the visible bar starts there */}
             <Bar dataKey="floor" stackId="range" fill="transparent" />
